@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { SectionCard } from '../../../components/ui/SectionCard';
+import { SegmentedTabs } from '../../../components/ui/SegmentedTabs';
 import { InjuryMethodologyButton } from '../../team/components/InjuryMethodology';
 import { useSeasonMatchups } from '../hooks/useSeasonMatchups';
 import { useSeasonInjuries } from '../../team/hooks/useSeasonInjuries';
@@ -8,11 +9,50 @@ import { summarizeInjuryImpact } from '../../../utils/injuryImpact';
 import { displayTeamName } from '../../../utils/nflData';
 import { Pip } from '../../../components/ui/Pip';
 
+/**
+ * Every metric here reads "more is worse", so the order is always worst-first
+ * and there is no ascending direction worth offering. Each carries the label its
+ * column already used, so the selector and the numbers share one vocabulary.
+ */
+const METRICS = [
+    {
+        key: 'burden', label: 'Burden',
+        value: row => row.burden,
+        text: row => (row.burden ? `${row.burden.toFixed(1)}×` : '—'),
+        note: 'ordered by weeks out weighted by what each player is worth',
+    },
+    {
+        key: 'outWeeks', label: 'Wks out',
+        value: row => row.outWeeks,
+        text: row => row.outWeeks,
+        note: 'ordered by weeks a player was ruled out',
+    },
+    {
+        key: 'players', label: 'Players',
+        value: row => row.playersAffected,
+        text: row => row.playersAffected,
+        note: 'ordered by how many players were hit',
+    },
+    {
+        key: 'points', label: 'Est. pts',
+        value: row => row.productionLost,
+        text: row => (row.productionLost ? `−${row.productionLost.toFixed(1)}` : '—'),
+        note: 'ordered by estimated points lost',
+    },
+];
+// The active metric takes the first slot, so the two columns a 375px row can
+// fit are always the metric being sorted by and the next one along. One width
+// for all four (every label is 52-58px and no value reaches 64px) keeps the row
+// the same shape whichever metric leads, so nothing shifts when the sort changes.
+const SLOT_WIDTH = 'w-16';
+const SLOTS = ['', '', 'hidden sm:block', 'hidden lg:block'];
 
 const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) => {
     const { seasonMatchups, loading: matchupsLoading } = useSeasonMatchups(leagueId, currentWeek);
     const { injuriesByWeek, updated, loading, unavailable } = useSeasonInjuries(league?.season);
     const { data: marketValues } = useMarketValues(league, rosters?.length);
+    const [sort, setSort] = useState('burden');
+    const listId = useId();
 
     const impact = useMemo(() => (injuriesByWeek && rosters?.length && seasonMatchups
         ? summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues })
@@ -44,7 +84,17 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
         );
     }
 
-    const worst = rows[0]?.burden || 0;
+    // Burden needs market values. Without them every row would read "—", so it
+    // is not offered and weeks out takes over as the order.
+    const sortable = impact?.valuesKnown ? METRICS : METRICS.filter(m => m.key !== 'burden');
+    const metric = sortable.find(m => m.key === sort) || sortable[0];
+    // Every column still renders; only which one leads changes.
+    const columns = [metric, ...METRICS.filter(m => m.key !== metric.key)];
+    const sorted = [...rows].sort((a, b) => (metric.value(b) ?? -1) - (metric.value(a) ?? -1)
+        || (b.burden ?? 0) - (a.burden ?? 0)
+        || a.rosterId - b.rosterId);
+    const worst = metric.value(sorted[0]) || 0;
+
     const stamp = updated ? new Date(updated) : null;
     const asOf = stamp && !Number.isNaN(stamp.valueOf())
         ? stamp.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -53,42 +103,41 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
     return (
         <SectionCard eyebrow="Availability" title="Injury luck across the league" action={<InjuryMethodologyButton />}>
             <p className="font-mono text-2xs text-text-mute uppercase tracking-wider -mt-2 mb-3">
-                Official NFL injury report via nflverse{asOf ? ` · updated ${asOf}` : ''}
-                {impact?.valuesKnown
-                    ? ' · ranked by weeks out weighted by what each player is worth'
-                    : ' · market values unavailable, so ranked by weeks out alone'}
+                Official NFL injury report via nflverse{asOf ? ` · updated ${asOf}` : ''} · {metric.note}
+                {impact?.valuesKnown ? '' : ' · market values unavailable, so burden cannot be shown'}
             </p>
 
-            <ol className="divide-y divide-line">
-                {rows.map(row => (
+            <SegmentedTabs
+                tabs={sortable.map(m => ({ value: m.key, label: m.label }))}
+                value={metric.key}
+                onChange={setSort}
+                label="Sort by"
+                panelId={listId}
+                className="mb-3 sm:max-w-md"
+            />
+
+            <ol id={listId} className="divide-y divide-line">
+                {sorted.map((row, i) => (
                     <li key={row.rosterId} className="flex items-center gap-3 py-2 min-h-11">
-                        <span className="tnum font-mono text-2xs text-text-mute w-5 shrink-0 text-right">{row.rank}</span>
+                        <span className="tnum font-mono text-2xs text-text-mute w-5 shrink-0 text-right">{i + 1}</span>
                         <Pip seed={row.ownerId ?? row.rosterId} name={row.name} size={24} />
                         <div className="min-w-0 flex-1">
                             <div className="text-sm text-text truncate">{row.name}</div>
                             <div className="h-1.5 rounded-full bg-bg-3 mt-1 overflow-hidden">
                                 <div
                                     className="h-full rounded-full bg-bad"
-                                    style={{ width: worst ? `${((row.burden ?? 0) / worst) * 100}%` : 0 }}
+                                    style={{ width: worst ? `${((metric.value(row) ?? 0) / worst) * 100}%` : 0 }}
                                 />
                             </div>
                         </div>
-                        <div className="shrink-0 w-16 text-right">
-                            <div className="tnum text-sm font-semibold text-text">{row.burden ? `${row.burden.toFixed(1)}×` : '—'}</div>
-                            <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">burden</div>
-                        </div>
-                        <div className="shrink-0 w-14 text-right">
-                            <div className="tnum text-sm text-text-dim">{row.outWeeks}</div>
-                            <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">wks out</div>
-                        </div>
-                        <div className="shrink-0 w-14 text-right hidden sm:block">
-                            <div className="tnum text-sm text-text-dim">{row.playersAffected}</div>
-                            <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">players</div>
-                        </div>
-                        <div className="shrink-0 w-20 text-right hidden lg:block">
-                            <div className="tnum text-sm text-text-dim">{row.productionLost ? `−${row.productionLost.toFixed(1)}` : '—'}</div>
-                            <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">est. pts</div>
-                        </div>
+                        {columns.map((column, slot) => (
+                            <div key={column.key} className={`shrink-0 text-right ${SLOT_WIDTH} ${SLOTS[slot]}`}>
+                                <div className={`tnum text-sm ${slot === 0 ? 'font-semibold text-text' : 'text-text-dim'}`}>
+                                    {column.text(row)}
+                                </div>
+                                <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">{column.label}</div>
+                            </div>
+                        ))}
                     </li>
                 ))}
             </ol>
@@ -96,7 +145,7 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
                 Burden weights every week a player was ruled out by what that player is worth, against the league
                 median — so one week without a star outweighs three without a bench player. Weeks out and players
                 are exact counts; estimated points are modelled, and cover less of some rosters than others, which
-                is why they do not set the order. See how this works.
+                is why burden, not points, is the default order. See how this works.
             </p>
         </SectionCard>
     );
