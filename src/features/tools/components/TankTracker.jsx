@@ -159,7 +159,7 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
                                     {projectedOrder.map((row) => (
                                         <tr
                                             key={`${selectedRound}-${row.originalRosterId}`}
-                                            className={`group border-b border-line/60 ${row.isTraded ? 'bg-signal/8' : 'hover:bg-bg-2/60'} transition-colors duration-fast`}
+                                            className={`group border-b border-line/60 ${row.isTraded ? 'bg-signal/[0.08]' : 'hover:bg-bg-2/60'} transition-colors duration-fast`}
                                         >
                                             <td className="px-4 py-3 font-mono font-bold text-text tnum">{row.pick}</td>
                                             <td className="px-4 py-3">

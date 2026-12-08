@@ -1,3 +1,16 @@
+/**
+ * A Broadcast token holds a finished color (`#F87171`, `rgba(255,255,255,.06)`),
+ * not the bare channels Tailwind needs to build `rgb(... / <alpha>)`. Handed
+ * `var(--bad)` on its own, Tailwind cannot apply an opacity modifier and emits
+ * no rule at all, so `bg-bad/15` used to vanish silently instead of failing.
+ *
+ * Mixing toward `transparent` keeps the modifier working without touching the
+ * tokens themselves, so the ~28 places that read `var(--bad)` directly still
+ * resolve. With no modifier Tailwind substitutes 1, giving `100%` of the token
+ * — the same color the old config produced, byte for byte.
+ */
+const withAlpha = token => `color-mix(in srgb, var(${token}) calc(<alpha-value> * 100%), transparent)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class", '[data-theme="dark"]'],
@@ -44,30 +57,31 @@ export default {
         },
 
         // ---------- Broadcast Scoreboard tokens ----------
-        bg:        "var(--bg)",
-        "bg-1":    "var(--bg-1)",
-        "bg-2":    "var(--bg-2)",
-        "bg-3":    "var(--bg-3)",
-        text:      "var(--text)",
-        "text-dim":  "var(--text-dim)",
-        "text-mute": "var(--text-mute)",
-        line:        "var(--line)",
-        "line-strong": "var(--line-strong)",
+        // All through withAlpha, so `/N` works on every one of them.
+        bg:        withAlpha("--bg"),
+        "bg-1":    withAlpha("--bg-1"),
+        "bg-2":    withAlpha("--bg-2"),
+        "bg-3":    withAlpha("--bg-3"),
+        text:      withAlpha("--text"),
+        "text-dim":  withAlpha("--text-dim"),
+        "text-mute": withAlpha("--text-mute"),
+        line:        withAlpha("--line"),
+        "line-strong": withAlpha("--line-strong"),
         // Renamed from "accent" / "accent-2" to avoid shadcn collision
-        signal:    "var(--signal)",
-        "signal-2":"var(--signal-2)",
-        ink:       "var(--ink)",
-        good:      "var(--good)",
-        bad:       "var(--bad)",
-        warn:      "var(--warn)",
-        live:      "var(--live)",
+        signal:    withAlpha("--signal"),
+        "signal-2":withAlpha("--signal-2"),
+        ink:       withAlpha("--ink"),
+        good:      withAlpha("--good"),
+        bad:       withAlpha("--bad"),
+        warn:      withAlpha("--warn"),
+        live:      withAlpha("--live"),
       },
       textColor: {
-        signal: 'var(--signal-text)',
-        'signal-2': 'var(--signal-2-text)',
-        good: 'var(--good-text)',
-        bad: 'var(--bad-text)',
-        warn: 'var(--warn-text)',
+        signal: withAlpha("--signal-text"),
+        'signal-2': withAlpha("--signal-2-text"),
+        good: withAlpha("--good-text"),
+        bad: withAlpha("--bad-text"),
+        warn: withAlpha("--warn-text"),
       },
       fontFamily: {
         sans:    ["var(--font-sans)"],

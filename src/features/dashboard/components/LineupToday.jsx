@@ -68,7 +68,7 @@ const LineupToday = ({ league, week, roster, players, viewMatchups, slotLabels, 
                         type="button"
                         onClick={() => navigate(`/league/${league?.league_id}/player/${row.pid}`)}
                         className={`w-full text-left grid grid-cols-[36px_28px_minmax(0,1fr)_auto] gap-3 items-center px-4 py-2.5 border-t border-line/60 hover:bg-bg-2/60 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal ${
-                            row.live ? 'bg-gradient-to-r from-signal-2/8 to-transparent' : ''
+                            row.live ? 'bg-gradient-to-r from-signal-2/[0.08] to-transparent' : ''
                         }`}
                     >
                         <span className={`font-mono text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm text-center ${

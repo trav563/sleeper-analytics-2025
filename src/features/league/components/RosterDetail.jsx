@@ -509,7 +509,7 @@ const RosterTable = ({ title, rows, playerSeason, myMatchup, gameStatuses, navig
                     type="button"
                     onClick={() => navigate(`/league/${leagueId}/player/${row.pid}`)}
                     className={`w-full grid grid-cols-[40px_28px_minmax(0,1fr)_auto] md:grid-cols-[46px_28px_1fr_60px_60px_60px_44px] gap-2 md:gap-3 items-center px-4 py-2.5 text-left border-b border-line/60 last:border-0 hover:bg-bg-2/60 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal ${
-                        highlightedPlayer === row.pid ? 'bg-signal/10 ring-1 ring-inset ring-signal' : isLive ? 'bg-gradient-to-r from-signal-2/8 to-transparent' : ''
+                        highlightedPlayer === row.pid ? 'bg-signal/10 ring-1 ring-inset ring-signal' : isLive ? 'bg-gradient-to-r from-signal-2/[0.08] to-transparent' : ''
                     }`}
                 >
                     <span className={`font-mono text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm text-center ${
