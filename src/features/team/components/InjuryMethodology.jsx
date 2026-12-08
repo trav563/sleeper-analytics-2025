@@ -68,10 +68,25 @@ export function InjuryMethodologyButton({ className = '' }) {
                             sample carries an error bar wider than the number it would produce.
                         </Detail>
 
-                        <Term>Games injuries may have swung</Term>
+                        <Term>Losses injuries may explain</Term>
                         <Detail>
-                            Losses where the production lost that week was larger than the margin of defeat. Both figures
-                            swing week to week, so treat this as indicative rather than a count of games you would have won.
+                            For each defeat we compare the margin against what that week&rsquo;s absences cost: the absent
+                            player&rsquo;s own average, minus what the lineup actually got from the weakest starter at his
+                            position. Where the cost is larger than the margin, the game is listed with both numbers so you
+                            can judge it yourself.
+                            <br /><br />
+                            Two tiers, and the difference matters. A game counted <strong className="text-text">on a full
+                            baseline</strong> uses the {MIN_BASELINE_GAMES}-game minimum that every points total on this page
+                            uses. A game counted <strong className="text-text">on a thin sample</strong> relies on a player
+                            with as little as one healthy game, which is far too shaky for a season total but can still answer
+                            a single yes/no against a known margin. Thin-sample games are marked as such and are usually the
+                            reason a team shows losses here while its points-lost figure looks small.
+                            <br /><br />
+                            Both sides of the comparison vary week to week, so this is indicative. It is not a claim that you
+                            would have won those games &mdash; your opponent&rsquo;s score is taken as fixed, and a healthy
+                            lineup changes nothing about theirs. Where an absent player had no healthy game at all, there is
+                            nothing to estimate from and the game is counted neither way; the card says how many such weeks
+                            there were.
                         </Detail>
 
                         <Term>Burden, and why it sets the league order</Term>

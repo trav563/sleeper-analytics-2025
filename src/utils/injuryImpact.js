@@ -30,7 +30,7 @@ const round = value => Math.round(value * 10) / 10;
 /** A player's own production when the injury report did not list them.
  * Unavailable weeks must be excluded BEFORE averaging, or the zeros they
  * contribute drag the baseline down and understate every later loss. */
-function baselineFor(row, played, byesKnown) {
+function baselineFor(row, played, byesKnown, minGames = MIN_BASELINE_GAMES) {
     // CLEAR only: a bye has no game, and a designated week is the very thing
     // being measured, so neither belongs in the average. Without this season's
     // bye weeks a bye is indistinguishable from a scoreless game, which would
@@ -39,7 +39,7 @@ function baselineFor(row, played, byesKnown) {
     const samples = Object.entries(row.weeks)
         .filter(([week, cell]) => cell.cell === CELL.CLEAR && played[week] && Number.isFinite(cell.points))
         .map(([, cell]) => cell.points);
-    if (samples.length < MIN_BASELINE_GAMES) return { ppg: null, games: samples.length };
+    if (samples.length < minGames) return { ppg: null, games: samples.length };
     return { ppg: mean(samples), games: samples.length };
 }
 
@@ -60,8 +60,8 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
         rosterId: Number(rosterId), weeks, byesKnown,
         playersAffected: rows.length,
         outWeeks: 0, designatedWeeks: 0, starterWeeksLost: 0, producedWhileDesignated: 0,
-        productionLost: 0, valueWeightedOutWeeks: 0,
-        players: [], gamesSwung: [], baselinesSkipped: 0,
+        productionLost: 0, valueWeightedOutWeeks: 0, losses: 0, unestimatedOutWeeks: 0,
+        players: [], gamesSwung: [], gamesPossiblySwung: [], baselinesSkipped: 0,
     };
     if (!rows.length) return summary;
 
@@ -76,9 +76,15 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
         if (opponent) opponentPoints[week] = opponent.points;
     }
 
-    const lostByWeek = {};
+    // Two baselines per player. The strict one needs a full sample and drives
+    // every points total on screen. The thin one needs a single healthy game
+    // and is used only to ask whether one week's margin was smaller than what
+    // the absences cost -- a yes/no against a known number, where a wide error
+    // bar is tolerable in a way a season total's would not be.
+    const lostByWeek = {}, thinLostByWeek = {};
     for (const row of rows) {
         const { ppg, games } = baselineFor(row, played, byesKnown);
+        const thin = baselineFor(row, played, byesKnown, 1).ppg;
         const entry = { ...row, baseline: ppg == null ? null : round(ppg), baselineGames: games, productionLost: null };
         if (ppg == null) summary.baselinesSkipped++;
 
@@ -92,13 +98,19 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
                 if (cell.started) summary.starterWeeksLost++;
                 const value = marketValues?.[row.pid];
                 if (Number.isFinite(value)) summary.valueWeightedOutWeeks += value;
-                if (ppg != null && mine[week] && played[week]) {
+                if (thin == null) summary.unestimatedOutWeeks++;
+                if (mine[week] && played[week]) {
                     // Started-while-out resolves naturally: he is the weakest
                     // starter at his position, so the slot returned his own score.
                     const got = replacementPoints(mine[week], players, row.position);
-                    const gap = Math.max(0, ppg - got);
-                    lost += gap;
-                    lostByWeek[week] = (lostByWeek[week] || 0) + gap;
+                    if (ppg != null) {
+                        const gap = Math.max(0, ppg - got);
+                        lost += gap;
+                        lostByWeek[week] = (lostByWeek[week] || 0) + gap;
+                    }
+                    if (thin != null) {
+                        thinLostByWeek[week] = (thinLostByWeek[week] || 0) + Math.max(0, thin - got);
+                    }
                 }
             }
             if (cell.designation) summary.designatedWeeks++;
@@ -112,11 +124,18 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
     // A loss smaller than what the absences plausibly cost. Two high-variance
     // quantities, so this is indicative and must be labelled as such.
     for (const week of weeks) {
-        const lost = lostByWeek[week];
         const against = opponentPoints[week];
-        if (!lost || !mine[week] || !Number.isFinite(against) || !played[week]) continue;
+        if (!mine[week] || !Number.isFinite(against) || !played[week]) continue;
         const margin = against - mine[week].points;
-        if (margin > 0 && lost > margin) summary.gamesSwung.push({ week, margin: round(margin), lost: round(lost) });
+        if (margin <= 0) continue;
+        summary.losses++;
+
+        const lost = lostByWeek[week] || 0;
+        const thinLost = thinLostByWeek[week] || 0;
+        if (lost > margin) summary.gamesSwung.push({ week, margin: round(margin), lost: round(lost) });
+        // Only reported where the strict baseline could not already show it,
+        // so the two counts never describe the same game twice.
+        else if (thinLost > margin) summary.gamesPossiblySwung.push({ week, margin: round(margin), lost: round(thinLost) });
     }
     return summary;
 }

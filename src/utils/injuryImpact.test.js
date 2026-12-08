@@ -101,6 +101,48 @@ describe('games swung', () => {
     it('does not flag a loss by more than the production lost', () => {
         const { byRoster } = world(season({ outWeeks: [{ points: 60, opp: 100 }], starters: ['star'] }));
         expect(byRoster[1].gamesSwung).toEqual([]);
+        expect(byRoster[1].gamesPossiblySwung).toEqual([]);
+    });
+    it('counts every defeat so the swung games have a denominator', () => {
+        const { byRoster } = world(season({ outWeeks: [{ points: 95, opp: 100 }], points: 100, opp: 90 }));
+        expect(byRoster[1].losses).toBe(1);
+    });
+});
+
+describe('swings a thin sample can still show', () => {
+    /** Two healthy weeks only, then a narrow defeat with the star ruled out. */
+    const thin = ({ points, opp }) => {
+        const script = {};
+        for (let week = 1; week <= 2; week++) script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
+        script[3] = { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points, opp };
+        return world(script);
+    };
+
+    it('reports a narrow loss the strict baseline is too small to judge', () => {
+        const { byRoster } = thin({ points: 95, opp: 100 });
+        // Two healthy games is under the minimum, so nothing reaches gamesSwung.
+        expect(byRoster[1].players[0].baseline).toBe(null);
+        expect(byRoster[1].productionLost).toBe(0);
+        expect(byRoster[1].gamesSwung).toEqual([]);
+        expect(byRoster[1].gamesPossiblySwung).toEqual([{ week: 3, margin: 5, lost: 20 }]);
+    });
+
+    it('does not double count a game the full baseline already showed', () => {
+        const { byRoster } = world(season({ outWeeks: [{ points: 95, opp: 100 }], starters: ['star'] }));
+        expect(byRoster[1].gamesSwung).toHaveLength(1);
+        expect(byRoster[1].gamesPossiblySwung).toEqual([]);
+    });
+
+    it('still will not fire on a win', () => {
+        expect(thin({ points: 120, opp: 100 }).byRoster[1].gamesPossiblySwung).toEqual([]);
+    });
+
+    it('counts out weeks with no healthy game at all as unestimatable', () => {
+        const script = { 1: { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points: 95, opp: 100 } };
+        const { byRoster } = world(script);
+        expect(byRoster[1].unestimatedOutWeeks).toBe(1);
+        expect(byRoster[1].gamesSwung).toEqual([]);
+        expect(byRoster[1].gamesPossiblySwung).toEqual([]);
     });
 });
 
