@@ -4,6 +4,7 @@ import PowerRankings from '../features/analytics/components/PowerRankings';
 import TrueStandings from '../features/analytics/components/TrueStandings';
 import TeamRadar from '../features/analytics/components/TeamRadar';
 import RivalryMatrix from '../features/analytics/components/RivalryMatrix';
+import InjuryLuck from '../features/analytics/components/InjuryLuck';
 import { displayTeamName } from '../utils/nflData';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
 
@@ -102,6 +103,15 @@ const AnalyticsPage = () => {
                     headerExtras={positionalControls}
                 />
             </div>
+
+            <InjuryLuck
+                league={league}
+                leagueId={leagueId}
+                currentWeek={currentWeek}
+                rosters={rosters}
+                users={users}
+                players={players}
+            />
 
             <RivalryMatrix
                 currentUserId={user?.user_id}
