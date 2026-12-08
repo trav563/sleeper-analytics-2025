@@ -8,10 +8,12 @@ import LineupOptimizer from '../features/team/components/LineupOptimizer';
 import RosterConstruction from '../features/team/components/RosterConstruction';
 import AssetLedger from '../features/team/components/AssetLedger';
 import SeasonOutlook from '../features/team/components/SeasonOutlook';
+import SeasonInjuryLog from '../features/team/components/SeasonInjuryLog';
 import { useSeasonMatchups } from '../features/analytics/hooks/useSeasonMatchups';
 import { usePowerRankings } from '../features/analytics/hooks/usePowerRankings';
 import { usePlayoffOdds } from '../features/dashboard/hooks/usePlayoffOdds';
 import { useWeekProjections } from '../features/league/hooks/useWeekProjections';
+import { useSeasonInjuries } from '../features/team/hooks/useSeasonInjuries';
 
 import { fetchLeagueRosters } from '../utils/sleeper';
 
@@ -45,6 +47,7 @@ const MyTeamPage = () => {
     const { seasonMatchups: fullSchedule } = useSeasonMatchups(league?.league_id, playoffStart - 1, { includeIncomplete: true });
     const { projFor } = useWeekProjections(league?.season, currentWeek, league?.scoring_settings);
     const { rankings, ranked } = usePowerRankings(seasonMatchups, rosters, users, league);
+    const { injuriesByWeek, updated: injuriesUpdated, unavailable: injuriesUnavailable } = useSeasonInjuries(league?.season);
 
     const { data: marketValues, snapshot: marketSnapshot } = useMarketValues(league, rosters?.length);
 
@@ -113,6 +116,16 @@ const MyTeamPage = () => {
                 ranked={ranked}
                 fullSchedule={fullSchedule}
                 currentWeek={currentWeek}
+            />
+
+            <SeasonInjuryLog
+                league={league}
+                roster={roster}
+                players={players}
+                seasonMatchups={seasonMatchups}
+                injuriesByWeek={injuriesByWeek}
+                updated={injuriesUpdated}
+                unavailable={injuriesUnavailable}
             />
 
             <div className="grid lg:grid-cols-2 gap-5">

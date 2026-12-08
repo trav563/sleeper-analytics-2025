@@ -39,14 +39,16 @@ export function parseCsv(text) {
     return rows.map(cells => Object.fromEntries(header.map((h, i) => [h, cells[i] ?? ''])));
 }
 
-/** week -> gsis_id -> [name, position, designation, injury, practice]. */
+/** week -> gsis_id -> [name, position, team, designation, injury, practice].
+ * The team is that week's, not today's, so a mid-season trade does not
+ * mis-attribute a bye week to the wrong schedule. */
 export function trimReport(records) {
     const weeks = {};
     for (const r of records) {
         if (r.season_type !== 'REG' || !FANTASY_POSITIONS.has(r.position)) continue;
         if (!DESIGNATIONS.has(r.report_status) || !r.gsis_id) continue;
         (weeks[r.week] ||= {})[r.gsis_id] = [
-            r.full_name, r.position, r.report_status,
+            r.full_name, r.position, r.team, r.report_status,
             r.report_primary_injury || '', r.practice_status || '',
         ];
     }

@@ -1,0 +1,134 @@
+import { useMemo } from 'react';
+import { SectionCard } from '../../../components/ui/SectionCard';
+import { PlayerHeadshot } from '../../../components/ui/PlayerHeadshot';
+import { buildInjuryLog, formatWeekRanges, designationWeeks, CELL } from '../../../utils/injuryLog';
+
+// A cell has to say "we don't know" as clearly as it says "out", or a season
+// with no recorded report reads as a season of perfect health.
+const CELL_STYLE = {
+    [CELL.OUT]: 'bg-bad',
+    [CELL.DOUBTFUL]: 'bg-[color-mix(in_oklab,var(--bad)_60%,var(--bg-3))]',
+    [CELL.QUESTIONABLE]: 'bg-warn',
+    [CELL.PRODUCED]: 'bg-[color-mix(in_oklab,var(--good)_50%,var(--bg-3))]',
+    [CELL.BYE]: 'bg-bg-3 ring-1 ring-inset ring-line-strong',
+    [CELL.CLEAR]: 'bg-bg-3',
+    [CELL.OFF_ROSTER]: 'bg-transparent ring-1 ring-inset ring-[var(--line)]',
+};
+const CELL_LABEL = {
+    [CELL.OUT]: 'Out',
+    [CELL.DOUBTFUL]: 'Doubtful',
+    [CELL.QUESTIONABLE]: 'Questionable',
+    [CELL.PRODUCED]: 'Designated but played',
+    [CELL.BYE]: 'Bye week',
+    [CELL.CLEAR]: 'Not on the report',
+    [CELL.OFF_ROSTER]: 'Not on this roster',
+};
+const LEGEND = [CELL.OUT, CELL.DOUBTFUL, CELL.QUESTIONABLE, CELL.PRODUCED, CELL.BYE, CELL.CLEAR, CELL.OFF_ROSTER];
+
+const describeCell = (week, cell) => {
+    const base = `Week ${week}: ${CELL_LABEL[cell.cell] || 'Unknown'}`;
+    const detail = [cell.injury, cell.started ? 'started' : null].filter(Boolean).join(', ');
+    return detail ? `${base} (${detail})` : base;
+};
+
+function WeekStrip({ weeks, row }) {
+    return (
+        <div className="flex gap-px" role="img" aria-label={`Week by week availability for ${row.name}`}>
+            {weeks.map(week => {
+                const cell = row.weeks[week] || { cell: CELL.OFF_ROSTER };
+                return (
+                    <span
+                        key={week}
+                        title={describeCell(week, cell)}
+                        className={`h-5 flex-1 min-w-[6px] rounded-sm ${CELL_STYLE[cell.cell] || CELL_STYLE[CELL.CLEAR]}`}
+                    />
+                );
+            })}
+        </div>
+    );
+}
+
+const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWeek, updated, unavailable }) => {
+    const { weeks, rows } = useMemo(() => buildInjuryLog({
+        seasonMatchups, injuriesByWeek, rosterId: roster?.roster_id, players, season: league?.season,
+    }), [seasonMatchups, injuriesByWeek, roster?.roster_id, players, league?.season]);
+
+    if (unavailable) {
+        return (
+            <SectionCard eyebrow="Availability" title="Season injury log">
+                <p className="text-sm text-text-dim">The injury report is unavailable right now. Everything else on this page is unaffected.</p>
+            </SectionCard>
+        );
+    }
+    if (!weeks.length) return null;
+
+    const stamp = updated ? new Date(updated) : null;
+    const asOf = stamp && !Number.isNaN(stamp.valueOf())
+        ? stamp.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        : null;
+
+    return (
+        <SectionCard eyebrow="Availability" title="Season injury log">
+            <p className="font-mono text-2xs text-text-mute uppercase tracking-wider -mt-2 mb-3">
+                Official NFL injury report via nflverse{asOf ? ` · updated ${asOf}` : ''} · weeks 1–{weeks[weeks.length - 1]}
+            </p>
+
+            {!rows.length ? (
+                <p className="text-sm text-text-dim">
+                    No player on this roster appeared on the official injury report in weeks 1–{weeks[weeks.length - 1]}.
+                </p>
+            ) : (
+                <>
+                    <div className="hidden md:flex items-center gap-4 px-2.5 mb-1.5" aria-hidden="true">
+                        <div className="w-[46%]" />
+                        <div className="flex-1 flex gap-px font-mono text-[9px] text-text-mute tabular-nums">
+                            {weeks.map(week => (
+                                <span key={week} className="flex-1 text-center">{week}</span>
+                            ))}
+                        </div>
+                    </div>
+                    <ul className="space-y-2">
+                        {rows.map(row => {
+                            const out = designationWeeks(row, 'Out');
+                            const iffy = [...designationWeeks(row, 'Doubtful'), ...designationWeeks(row, 'Questionable')];
+                            return (
+                                <li key={row.pid} className="min-h-11 bg-bg-2 border border-line rounded-md p-2.5 md:flex md:items-center md:gap-4">
+                                    <div className="flex items-center gap-3 min-w-0 md:w-[46%]">
+                                        <PlayerHeadshot playerId={row.pid} name={row.name} size={32} />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-text leading-none truncate">{row.name}</p>
+                                            <p className="font-mono text-2xs text-text-mute mt-1 uppercase tracking-wider">
+                                                {row.team || 'FA'} · {row.position}
+                                                {row.outWeeks ? <> · <span className="text-bad">{row.outWeeks} out</span></> : null}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-2.5 md:mt-0 md:flex-1 min-w-0">
+                                        <WeekStrip weeks={weeks} row={row} />
+                                        <p className="font-mono text-2xs text-text-dim mt-1.5 truncate">
+                                            {out.length ? <span className="text-bad">Out {formatWeekRanges(out)}</span> : null}
+                                            {out.length && iffy.length ? ' · ' : null}
+                                            {iffy.length ? <span className="text-warn">Listed {formatWeekRanges(iffy)}</span> : null}
+                                            {row.producedWhileDesignated ? ` · played ${row.producedWhileDesignated}` : null}
+                                        </p>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+
+                    <ul className="flex flex-wrap gap-x-3 gap-y-1.5 mt-3 pt-3 border-t border-line">
+                        {LEGEND.map(key => (
+                            <li key={key} className="flex items-center gap-1.5 font-mono text-2xs text-text-mute uppercase tracking-wider">
+                                <span className={`h-3 w-3 rounded-sm shrink-0 ${CELL_STYLE[key]}`} />
+                                {CELL_LABEL[key]}
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+        </SectionCard>
+    );
+};
+
+export default SeasonInjuryLog;

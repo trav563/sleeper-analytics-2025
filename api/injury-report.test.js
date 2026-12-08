@@ -48,12 +48,12 @@ describe('parseCsv', () => {
 describe('trimReport', () => {
     const only = body => trimReport(parseCsv([HEADER, body].join('\n')));
     it('indexes a designated player by week and gsis id', () => {
-        expect(only(row())).toEqual({ 5: { '00-0001': ['Real Player', 'WR', 'Out', 'Knee', 'Did Not Participate In Practice'] } });
+        expect(only(row())).toEqual({ 5: { '00-0001': ['Real Player', 'WR', 'BAL', 'Out', 'Knee', 'Did Not Participate In Practice'] } });
     });
     it('drops rows with no game designation, keeping only Out/Doubtful/Questionable', () => {
         expect(only(row({ status: '' }))).toEqual({});
-        expect(only(row({ status: 'Questionable' }))[5]['00-0001'][2]).toBe('Questionable');
-        expect(only(row({ status: 'Doubtful' }))[5]['00-0001'][2]).toBe('Doubtful');
+        expect(only(row({ status: 'Questionable' }))[5]['00-0001'][3]).toBe('Questionable');
+        expect(only(row({ status: 'Doubtful' }))[5]['00-0001'][3]).toBe('Doubtful');
     });
     it('drops positions that are never on a fantasy roster', () => {
         expect(only(row({ pos: 'LB' }))).toEqual({});
@@ -66,7 +66,7 @@ describe('trimReport', () => {
         expect(only(row({ id: '' }))).toEqual({});
     });
     it('tolerates an absent body part and practice status', () => {
-        expect(only(row({ injury: '', practice: '' }))[5]['00-0001']).toEqual(['Real Player', 'WR', 'Out', '', '']);
+        expect(only(row({ injury: '', practice: '' }))[5]['00-0001']).toEqual(['Real Player', 'WR', 'BAL', 'Out', '', '']);
     });
 });
 

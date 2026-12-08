@@ -1,0 +1,153 @@
+// Joins the official weekly injury report (api/injury-report.js) to one
+// fantasy roster's week-by-week membership, producing the per-player season
+// log the team page renders.
+//
+// Two facts shape this file:
+//   - matchups[week].players INCLUDES reserve and taxi (see leagueMath.js), so
+//     roster membership never implies availability. Availability comes only
+//     from the report's designation.
+//   - The report is keyed by gsis_id, which only ~a third of Sleeper's player
+//     records carry. Matching falls back to name + position, which lifts
+//     coverage of designated fantasy players to ~96%.
+import { getByeTeams } from './nflData.js';
+
+/** A week's cell for one player. Order matters: the first match wins. */
+export const CELL = {
+    OFF_ROSTER: 'off-roster',     // not on this roster that week
+    OUT: 'out',
+    DOUBTFUL: 'doubtful',
+    QUESTIONABLE: 'questionable',
+    PRODUCED: 'produced',          // designated, but scored — so they played
+    BYE: 'bye',
+    CLEAR: 'clear',                // the report listed nothing. Not proof of health.
+};
+const DESIGNATION_CELL = { Out: CELL.OUT, Doubtful: CELL.DOUBTFUL, Questionable: CELL.QUESTIONABLE };
+
+const norm = value => String(value || '').toLowerCase().replace(/[^a-z]/g, '');
+const nameKey = (name, position) => `${norm(name)}|${position || ''}`;
+
+/** Name+position index for one week. A duplicate key resolves to nothing
+ * rather than to a guess. */
+function nameIndex(entries) {
+    const index = new Map();
+    for (const [gsis, row] of Object.entries(entries)) {
+        const key = nameKey(row[0], row[1]);
+        index.set(key, index.has(key) ? null : gsis);
+    }
+    return index;
+}
+
+function lookup(entries, index, player) {
+    if (!player) return null;
+    if (player.gsis_id && entries[player.gsis_id]) return entries[player.gsis_id];
+    const gsis = index.get(nameKey(player.full_name, player.position));
+    return gsis ? entries[gsis] : null;
+}
+
+/**
+ * @returns {{ weeks: number[], rows: Array }} rows carry one entry per player
+ *   who was designated at least once while on this roster, worst weeks first.
+ */
+export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season }) {
+    const weeks = Object.keys(seasonMatchups || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
+    const id = Number(rosterId);
+    if (!weeks.length || !id) return { weeks: [], rows: [] };
+
+    // Per-week view of this roster, resolved once: the second pass needs every
+    // week of a player first designated in week 10, not just weeks 10 onward.
+    const scan = weeks.map(week => {
+        const matchup = (seasonMatchups[week] || []).find(m => m.roster_id === id);
+        if (!matchup) return null;
+        const entries = injuriesByWeek?.[week] || {};
+        const index = nameIndex(entries);
+        const byeTeams = getByeTeams(season, week);
+        const starters = new Set((matchup.starters || []).filter(pid => pid && pid !== '0'));
+        const seen = new Map();
+        for (const pid of matchup.players || []) {
+            const player = players?.[pid];
+            const row = lookup(entries, index, player);
+            const points = matchup.players_points?.[pid];
+            seen.set(pid, {
+                row,
+                designation: row?.[3] || null,
+                // Points prove participation; zero does not disprove it.
+                scored: Number.isFinite(points) && points > 0,
+                points: Number.isFinite(points) ? points : null,
+                started: starters.has(pid),
+                onBye: byeTeams ? byeTeams.includes(row?.[2] || player?.team) : false,
+            });
+        }
+        return { week, seen };
+    }).filter(Boolean);
+
+    const designated = new Set();
+    for (const { seen } of scan) {
+        for (const [pid, fact] of seen) if (fact.designation) designated.add(pid);
+    }
+    if (!designated.size) return { weeks, rows: [] };
+
+    const byPlayer = new Map();
+    for (const { week, seen } of scan) {
+        for (const pid of designated) {
+            const fact = seen.get(pid);
+            const player = players?.[pid];
+            const existing = byPlayer.get(pid) || {
+                pid,
+                name: player?.full_name || 'Unknown player',
+                position: player?.position || '',
+                team: player?.team || '',
+                weeks: {},
+                outWeeks: 0, doubtfulWeeks: 0, questionableWeeks: 0,
+                startedWhileOut: 0, producedWhileDesignated: 0,
+            };
+            byPlayer.set(pid, existing);
+            if (!fact) { existing.weeks[week] = { cell: CELL.OFF_ROSTER }; continue; }
+
+            const { designation, scored, points, started, onBye, row } = fact;
+            let cell = CELL.CLEAR;
+            if (designation) cell = scored ? CELL.PRODUCED : DESIGNATION_CELL[designation];
+            else if (onBye) cell = CELL.BYE;
+
+            existing.weeks[week] = {
+                cell, designation,
+                injury: row?.[4] || '', practice: row?.[5] || '',
+                started, points,
+            };
+            if (!existing.name || existing.name === 'Unknown player') existing.name = row?.[0] || existing.name;
+            if (!existing.position) existing.position = row?.[1] || '';
+            if (designation === 'Out') existing.outWeeks++;
+            if (designation === 'Doubtful') existing.doubtfulWeeks++;
+            if (designation === 'Questionable') existing.questionableWeeks++;
+            if (designation === 'Out' && started) existing.startedWhileOut++;
+            if (designation && scored) existing.producedWhileDesignated++;
+        }
+    }
+
+    // A chronically Questionable starter who played every week should not
+    // outrank a player who actually missed games.
+    const rows = [...byPlayer.values()].sort((a, b) =>
+        (b.outWeeks - a.outWeeks)
+        || ((b.doubtfulWeeks + b.questionableWeeks) - (a.doubtfulWeeks + a.questionableWeeks))
+        || a.name.localeCompare(b.name));
+    return { weeks, rows };
+}
+
+/** Compact week list for a row summary: [5,6,7,9] -> "W5–W7, W9". */
+export function formatWeekRanges(weeks) {
+    const sorted = [...new Set(weeks)].map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    const parts = [];
+    for (let i = 0; i < sorted.length;) {
+        let end = i;
+        while (end + 1 < sorted.length && sorted[end + 1] === sorted[end] + 1) end++;
+        parts.push(end > i ? `W${sorted[i]}–W${sorted[end]}` : `W${sorted[i]}`);
+        i = end + 1;
+    }
+    return parts.join(', ');
+}
+
+/** The weeks a row carried each designation, for the summary line. */
+export function designationWeeks(row, designation) {
+    return Object.entries(row?.weeks || {})
+        .filter(([, cell]) => cell.designation === designation)
+        .map(([week]) => Number(week));
+}
