@@ -42,6 +42,11 @@ export function InjuryMethodologyButton({ className = '' }) {
                             <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noreferrer noopener" className="text-signal underline">nflverse</a>.
                             Sleeper only exposes a player&rsquo;s status right now, with no week attached, so the season history
                             could not be rebuilt from it. Each section header shows when the report was last updated.
+                            <br /><br />
+                            One thing the report cannot say is who actually took the field: a player placed on injured
+                            reserve stops being filed on it altogether, so those weeks carry no designation at all. For
+                            that, Sleeper&rsquo;s weekly stats supply who was credited with a game, which is what keeps a
+                            long absence from being read as a run of healthy weeks.
                         </Detail>
 
                         <Term>These numbers are exact</Term>
@@ -62,10 +67,15 @@ export function InjuryMethodologyButton({ className = '' }) {
                             league or positional average, which would invent production they never had. Bye weeks are left
                             out of that average and are never counted as weeks lost: the player would not have played
                             anyway, and averaging the non-game in would drag the baseline down and understate every later
-                            loss. For each week they were ruled Out, we subtract what the slot actually returned: the real
-                            score of the starter at their position with the lowest season average &mdash; the one a
-                            manager would have sat for them. Picking that starter by whoever happened to score least
-                            that week would give the comparison perfect hindsight and overstate every loss.
+                            loss. So are weeks the player never appeared in an NFL game, which is almost always a spell
+                            on injured reserve: he scored nothing because he was not available, and counting those zeros
+                            as healthy games was deflating exactly the players whose absence cost the most.
+                            For each week they were ruled Out, we subtract what the slot actually returned: the real
+                            score of the starter with the lowest season average in a lineup slot they could have filled
+                            &mdash; the one a manager would have sat for them. That is by slot, not by position, so a
+                            returning running back can take a flex off a receiver. Picking that starter by whoever
+                            happened to score least that week would give the comparison perfect hindsight and overstate
+                            every loss.
                             A baseline needs at least {MIN_BASELINE_GAMES} healthy games;
                             below that the player is still listed, but contributes nothing to any total, because a smaller
                             sample carries an error bar wider than the number it would produce.
@@ -120,7 +130,11 @@ export function InjuryMethodologyButton({ className = '' }) {
                         <Term>Reading the week strip</Term>
                         <Detail>
                             One cell per week. <strong className="text-text">Not on the report</strong> means the official report
-                            listed nothing that week &mdash; that is not the same as proven healthy. A player is left blank for weeks
+                            listed nothing that week &mdash; that is not the same as proven healthy.
+                            <strong className="text-text"> Did not play, nothing reported</strong> is the week he was on the
+                            roster, carried no designation and still took no part in a game, which is what a stay on injured
+                            reserve looks like from the outside; those weeks are kept out of every average.
+                            A player is left blank for weeks
                             they were not on this roster, so an injury before you acquired them is never counted against you.
                             Byes are marked separately, since a missing score there is a schedule gap, not an injury.
                         </Detail>
@@ -130,7 +144,8 @@ export function InjuryMethodologyButton({ className = '' }) {
                             About 96% of fantasy-relevant players on the report match to a Sleeper player; one that cannot be
                             matched is left out rather than guessed. The current week only appears once the league publishes
                             its report, usually Wednesday to Friday &mdash; until then the live status on the dashboard is the
-                            better source.
+                            better source. If Sleeper&rsquo;s weekly stats cannot be loaded, every unreported week counts as a
+                            healthy one again, which understates the estimates rather than inventing anything.
                         </Detail>
                     </dl>
                 </DialogContent>

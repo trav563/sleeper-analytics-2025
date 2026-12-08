@@ -12,6 +12,7 @@ const CELL_STYLE = {
     [CELL.QUESTIONABLE]: 'bg-warn',
     [CELL.PRODUCED]: 'bg-[color-mix(in_oklab,var(--good)_50%,var(--bg-3))]',
     [CELL.BYE]: 'bg-bg-3 ring-1 ring-inset ring-line-strong',
+    [CELL.NO_GAME]: 'bg-[color-mix(in_oklab,var(--bad)_18%,var(--bg-3))]',
     [CELL.CLEAR]: 'bg-bg-3',
     [CELL.OFF_ROSTER]: 'bg-transparent ring-1 ring-inset ring-[var(--line)]',
 };
@@ -21,10 +22,11 @@ const CELL_LABEL = {
     [CELL.QUESTIONABLE]: 'Questionable',
     [CELL.PRODUCED]: 'Designated but played',
     [CELL.BYE]: 'Bye week',
+    [CELL.NO_GAME]: 'Did not play, nothing reported',
     [CELL.CLEAR]: 'Not on the report',
     [CELL.OFF_ROSTER]: 'Not on this roster',
 };
-const LEGEND = [CELL.OUT, CELL.DOUBTFUL, CELL.QUESTIONABLE, CELL.PRODUCED, CELL.BYE, CELL.CLEAR, CELL.OFF_ROSTER];
+const LEGEND = [CELL.OUT, CELL.DOUBTFUL, CELL.QUESTIONABLE, CELL.PRODUCED, CELL.BYE, CELL.NO_GAME, CELL.CLEAR, CELL.OFF_ROSTER];
 
 const describeCell = (week, cell) => {
     const base = `Week ${week}: ${CELL_LABEL[cell.cell] || 'Unknown'}`;
@@ -49,10 +51,11 @@ function WeekStrip({ weeks, row }) {
     );
 }
 
-const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWeek, updated, unavailable }) => {
+const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWeek, participationByWeek, updated, unavailable }) => {
     const { weeks, rows } = useMemo(() => buildInjuryLog({
         seasonMatchups, injuriesByWeek, rosterId: roster?.roster_id, players, season: league?.season,
-    }), [seasonMatchups, injuriesByWeek, roster?.roster_id, players, league?.season]);
+        participationByWeek,
+    }), [seasonMatchups, injuriesByWeek, roster?.roster_id, players, league?.season, participationByWeek]);
 
     if (unavailable) {
         return (

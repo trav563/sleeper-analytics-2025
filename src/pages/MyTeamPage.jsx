@@ -15,6 +15,7 @@ import { usePowerRankings } from '../features/analytics/hooks/usePowerRankings';
 import { usePlayoffOdds } from '../features/dashboard/hooks/usePlayoffOdds';
 import { useWeekProjections } from '../features/league/hooks/useWeekProjections';
 import { useSeasonInjuries } from '../features/team/hooks/useSeasonInjuries';
+import { useSeasonParticipation } from '../features/team/hooks/useSeasonParticipation';
 import { summarizeInjuryImpact } from '../utils/injuryImpact';
 
 import { fetchLeagueRosters } from '../utils/sleeper';
@@ -50,11 +51,19 @@ const MyTeamPage = () => {
     const { projFor } = useWeekProjections(league?.season, currentWeek, league?.scoring_settings);
     const { rankings, ranked } = usePowerRankings(seasonMatchups, rosters, users, league);
     const { injuriesByWeek, updated: injuriesUpdated, unavailable: injuriesUnavailable } = useSeasonInjuries(league?.season);
+    // Separate from the injury report on purpose: a Sleeper outage must not
+    // take the log down, and without this the model simply loses its one way of
+    // spotting weeks on injured reserve.
+    const { participationByWeek } = useSeasonParticipation(league?.season);
 
     const { data: marketValues, snapshot: marketSnapshot } = useMarketValues(league, rosters?.length);
     const injuryImpact = useMemo(() => (injuriesByWeek && rosters?.length
-        ? summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues })
-        : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues]);
+        ? summarizeInjuryImpact({
+            seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues,
+            participationByWeek, rosterPositions: league?.roster_positions,
+        })
+        : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues,
+        participationByWeek, league?.roster_positions]);
 
     const [prevSeasonRosters, setPrevSeasonRosters] = useState(null);
     useEffect(() => {
@@ -136,6 +145,7 @@ const MyTeamPage = () => {
                 players={players}
                 seasonMatchups={seasonMatchups}
                 injuriesByWeek={injuriesByWeek}
+                participationByWeek={participationByWeek}
                 updated={injuriesUpdated}
                 unavailable={injuriesUnavailable}
             />

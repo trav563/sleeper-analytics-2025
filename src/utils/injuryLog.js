@@ -9,6 +9,10 @@
 //   - The report is keyed by gsis_id, which only ~a third of Sleeper's player
 //     records carry. Matching falls back to name + position, which lifts
 //     coverage of designated fantasy players to ~96%.
+//   - A player on injured reserve drops off the report entirely, so his weeks
+//     there carry no designation at all. api/participation.js supplies who
+//     actually appeared in a game, which is the only way to tell those weeks
+//     from healthy ones.
 import { getByeTeams } from './nflData.js';
 
 /** A week's cell for one player. Order matters: the first match wins. */
@@ -19,6 +23,7 @@ export const CELL = {
     QUESTIONABLE: 'questionable',
     PRODUCED: 'produced',          // designated, but scored — so they played
     BYE: 'bye',
+    NO_GAME: 'no-game',            // nothing reported, but never took the field
     CLEAR: 'clear',                // the report listed nothing. Not proof of health.
 };
 const DESIGNATION_CELL = { Out: CELL.OUT, Doubtful: CELL.DOUBTFUL, Questionable: CELL.QUESTIONABLE };
@@ -50,7 +55,7 @@ function lookup(entries, index, player) {
  *   worst weeks first. byesKnown is false when this season's bye weeks are not
  *   in byeWeeks.json, which makes a bye indistinguishable from a scoreless week.
  */
-export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season }) {
+export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek }) {
     const weeks = Object.keys(seasonMatchups || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
     const id = Number(rosterId);
     if (!weeks.length || !id) return { weeks: [], rows: [], byesKnown: false };
@@ -68,6 +73,9 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
         if (!matchup) return null;
         const entries = injuriesByWeek?.[week] || {};
         const index = nameIndex(entries);
+        // Absent for a week with no participation data means unknown, not that
+        // nobody played: a week still to come must not strike anyone's baseline.
+        const appearances = participationByWeek?.[week];
         const byeTeams = getByeTeams(season, week);
         const starters = new Set((matchup.starters || []).filter(pid => pid && pid !== '0'));
         const seen = new Map();
@@ -80,6 +88,8 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
                 designation: row?.[3] || null,
                 // Points prove participation; zero does not disprove it.
                 scored: Number.isFinite(points) && points > 0,
+                // Points are proof in their own right, whatever the stats say.
+                appeared: appearances ? appearances.has(pid) || points > 0 : null,
                 points: Number.isFinite(points) ? points : null,
                 started: starters.has(pid),
                 onBye: byeTeams ? byeTeams.includes(row?.[2] || player?.team) : false,
@@ -111,13 +121,17 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
             byPlayer.set(pid, existing);
             if (!fact) { existing.weeks[week] = { cell: CELL.OFF_ROSTER }; continue; }
 
-            const { designation, scored, points, started, onBye, row } = fact;
+            const { designation, scored, points, started, onBye, appeared, row } = fact;
             let cell = CELL.CLEAR;
             if (designation) cell = scored ? CELL.PRODUCED : DESIGNATION_CELL[designation];
             else if (onBye) cell = CELL.BYE;
+            // Last, because a designation or a bye already explains the week.
+            // What is left is a week the report said nothing about and the
+            // player sat out anyway — injured reserve, almost always.
+            else if (appeared === false) cell = CELL.NO_GAME;
 
             existing.weeks[week] = {
-                cell, designation, onBye,
+                cell, designation, onBye, appeared,
                 injury: row?.[4] || '', practice: row?.[5] || '',
                 started, points,
             };

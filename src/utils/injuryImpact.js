@@ -13,6 +13,7 @@
 import { buildInjuryLog, CELL } from './injuryLog.js';
 import { weekWasPlayed } from './perfectWeeks.js';
 import { getByeTeams } from './nflData.js';
+import { eligibleForSlot, scoringSlots } from './lineupAssignment.js';
 
 /** Weekly fantasy scoring has a standard deviation around 60-80% of the mean,
  * so a baseline from fewer games than this carries an error bar wider than the
@@ -57,21 +58,26 @@ function baselineFor(row, played, byesKnown, minGames = MIN_BASELINE_GAMES) {
  *
  * Two absences at one position displace two DIFFERENT starters, the two weakest
  * by season average. Charging both against the same man would spend one lineup
- * slot twice. */
-function displace(matchup, players, absentees, seasonAverage) {
+ * slot twice.
+ *
+ * Whom an absentee could have displaced is decided by lineup SLOT, not by
+ * position: a returning running back can take a FLEX off a wide receiver, and
+ * in a superflex league off a second quarterback. Matching position to position
+ * missed those swaps entirely and so understated every flex-league absence. */
+function displace(matchup, players, absentees, seasonAverage, slots) {
     const absent = new Set(absentees.map(a => a.pid));
     // A player with no games on this roster yet has no average, so his own
     // score is the only thing there is to rank him by.
     const rank = pid => seasonAverage[pid] ?? matchup.players_points[pid];
-    const benchable = {};
-    for (const player of absentees) {
-        if (benchable[player.position]) continue;
-        benchable[player.position] = (matchup.starters || [])
-            .filter(pid => pid && pid !== '0' && !absent.has(pid)
-                && players?.[pid]?.position === player.position
-                && Number.isFinite(matchup.players_points?.[pid]))
-            .sort((a, b) => rank(a) - rank(b));
-    }
+    // `starters` runs one entry per scoring slot, in the league's own slot
+    // order, so each man's slot is known by position in the array. Without the
+    // slot list every starter stands in his own position's slot, which is the
+    // same-position match this made before.
+    const bench = (matchup.starters || [])
+        .map((pid, i) => ({ pid, slot: slots?.[i] || players?.[pid]?.position }))
+        .filter(({ pid, slot }) => pid && pid !== '0' && slot && !absent.has(pid)
+            && Number.isFinite(matchup.players_points?.[pid]))
+        .sort((a, b) => rank(a.pid) - rank(b.pid));
     const taken = [];
     // Strongest absentee first. With two men back a manager gives the better of
     // them the weaker slot and starts the other only if he still beats what is
@@ -85,15 +91,17 @@ function displace(matchup, players, absentees, seasonAverage) {
             taken.push({ ...player, got: Number.isFinite(own) ? own : 0 });
             continue;
         }
-        const next = benchable[player.position][0];
+        // The weakest starter in a slot this man is eligible for.
+        const at = bench.findIndex(({ slot }) =>
+            eligibleForSlot(players?.[player.pid] || { position: player.position }, slot));
         // He displaces a starter only if a manager would have expected less
         // from that starter. Otherwise he is the one who would have sat, and
         // his absence cost the lineup nothing. The absentee is judged on his
         // healthy average and the starter on his season one, which are the
         // best each has; they are not quite the same measure.
-        if (next == null || rank(next) >= player.spread.mean) continue;
-        benchable[player.position].shift();
-        taken.push({ ...player, got: matchup.players_points[next] });
+        if (at < 0 || rank(bench[at].pid) >= player.spread.mean) continue;
+        const [next] = bench.splice(at, 1);
+        taken.push({ ...player, got: matchup.players_points[next.pid] });
     }
     return taken;
 }
@@ -166,8 +174,10 @@ function seasonAverages(weeks, mine, played, players, season) {
     return averages;
 }
 
-function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues }) {
-    const { weeks, rows, byesKnown } = buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season });
+function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues, participationByWeek, slots }) {
+    const { weeks, rows, byesKnown } = buildInjuryLog({
+        seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek,
+    });
     const summary = {
         rosterId: Number(rosterId), weeks, byesKnown,
         playersAffected: rows.length,
@@ -224,7 +234,7 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
     const lostByPlayer = {}, swingByWeek = {};
     for (const [week, absentees] of Object.entries(absentByWeek)) {
         let gain = 0, variance = 0;
-        for (const player of displace(mine[week], players, absentees, seasonAverage)) {
+        for (const player of displace(mine[week], players, absentees, seasonAverage, slots)) {
             if (player.ppg != null) {
                 lostByPlayer[player.pid] = (lostByPlayer[player.pid] || 0) + Math.max(0, player.ppg - player.got);
             }
@@ -280,11 +290,15 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
  * Every roster's injury burden plus a league ranking, so one team's numbers
  * have something to be read against.
  */
-export function summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season, marketValues }) {
+export function summarizeInjuryImpact({
+    seasonMatchups, injuriesByWeek, rosters, players, season, marketValues, participationByWeek, rosterPositions,
+}) {
+    const slots = scoringSlots(rosterPositions);
     const byRoster = {};
     for (const roster of rosters || []) {
         byRoster[roster.roster_id] = rosterSummary({
             rosterId: roster.roster_id, seasonMatchups, injuriesByWeek, players, season, marketValues,
+            participationByWeek, slots: slots.length ? slots : null,
         });
     }
     // Ranking by raw out-weeks treats a league-winning RB and a bench tight end

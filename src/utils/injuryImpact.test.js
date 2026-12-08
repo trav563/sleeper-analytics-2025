@@ -11,23 +11,33 @@ const players = {
     qb: { full_name: 'Fine Passer', position: 'QB', team: 'BUF', gsis_id: '00-0003' },
     sub2: { full_name: 'Other Back', position: 'RB', team: 'NYJ', gsis_id: '00-0004' },
     newbie: { full_name: 'New Back', position: 'RB', team: 'NYJ', gsis_id: '00-0005' },
+    wr: { full_name: 'Flex Catcher', position: 'WR', team: 'NYJ', gsis_id: '00-0006' },
 };
 const OUT = ['Star Back', 'RB', 'BAL', 'Out', 'Knee', 'Did Not Participate In Practice'];
 const OUT_SUB = ['Bench Back', 'RB', 'NYJ', 'Out', 'Knee', 'Did Not Participate In Practice'];
 const rosters = [{ roster_id: 1 }, { roster_id: 2 }];
 
 /** `script` maps week -> { starters, points, designated, opp }. */
-function world(script, { marketValues } = {}) {
+function world(script, { marketValues, participationByWeek, rosterPositions } = {}) {
     const seasonMatchups = {}, injuriesByWeek = {};
     for (const [week, spec] of Object.entries(script)) {
         seasonMatchups[week] = [
-            { roster_id: 1, matchup_id: 1, points: spec.points ?? 100, starters: spec.starters ?? ['star'], players: ['star', 'sub', 'qb', 'sub2', 'newbie'], players_points: spec.playerPoints ?? {} },
+            { roster_id: 1, matchup_id: 1, points: spec.points ?? 100, starters: spec.starters ?? ['star'], players: ['star', 'sub', 'qb', 'sub2', 'newbie', 'wr'], players_points: spec.playerPoints ?? {} },
             { roster_id: 2, matchup_id: 1, points: spec.opp ?? 90, starters: ['qb'], players: ['qb'], players_points: { qb: spec.opp ?? 90 } },
         ];
         if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT, ...(spec.subOut ? { '00-0002': OUT_SUB } : {}) };
     }
-    return summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: '2026', marketValues });
+    return summarizeInjuryImpact({
+        seasonMatchups, injuriesByWeek, rosters, players, season: '2026',
+        marketValues, participationByWeek, rosterPositions,
+    });
 }
+
+/** Everyone played every week except the pairs listed as [week, pid]. */
+const participation = (weeks, absences = []) => Object.fromEntries(weeks.map(week => [
+    week,
+    new Set(Object.keys(players).filter(pid => !absences.some(([w, p]) => w === week && p === pid))),
+]));
 
 /** n healthy weeks at a flat score, then the listed out weeks. */
 const season = ({ healthy = MIN_BASELINE_GAMES, healthyScore = 20, outWeeks = [], starters = ['star'], outPoints = {}, opp = 90, points = 100 } = {}) => {
@@ -213,6 +223,117 @@ describe('expected wins lost', () => {
         // stronger one's (15) and gains nothing. Charging both against the 4
         // would spend that slot twice and report 22.
         expect(world(script).byRoster[1].productionLost).toBe(16);
+    });
+});
+
+describe('weeks the player never took the field', () => {
+    /** Six healthy weeks at 20, one week ruled Out and started, then three
+     * weeks the report said nothing about and he scored nothing — the shape a
+     * stay on injured reserve leaves behind, since a player there stops being
+     * filed on the injury report at all. */
+    const onIr = () => {
+        const script = {};
+        for (let week = 1; week <= 6; week++) script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
+        script[7] = { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points: 95, opp: 100 };
+        for (let week = 8; week <= 10; week++) script[week] = { playerPoints: { star: 0, sub: 3 }, starters: ['sub'] };
+        return script;
+    };
+    const weeks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const sidelined = [[8, 'star'], [9, 'star'], [10, 'star']];
+
+    it('counts those zeros against the baseline when nothing says he was absent', () => {
+        // The old behaviour, still the fallback: three non-games averaged in
+        // pull a 20-point back down to 13.3 and understate what he was worth.
+        const { byRoster } = world(onIr());
+        expect(byRoster[1].players[0].baseline).toBe(13.3);
+        expect(byRoster[1].players[0].baselineGames).toBe(9);
+    });
+
+    it('leaves them out once participation says he played no game', () => {
+        const { byRoster } = world(onIr(), { participationByWeek: participation(weeks, sidelined) });
+        expect(byRoster[1].players[0].baseline).toBe(20);
+        expect(byRoster[1].players[0].baselineGames).toBe(6);
+    });
+
+    it('charges the undeflated baseline for the week he was ruled out', () => {
+        expect(world(onIr(), { participationByWeek: participation(weeks, sidelined) })
+            .byRoster[1].productionLost).toBe(20);
+    });
+
+    it('takes points as proof he played, whatever the participation list says', () => {
+        // A scoring week can never be a week he sat out, so a gap in Sleeper's
+        // stats must not strike it.
+        const { byRoster } = world(onIr(), {
+            participationByWeek: participation(weeks, [...sidelined, [3, 'star']]),
+        });
+        expect(byRoster[1].players[0].baselineGames).toBe(6);
+    });
+
+    it('treats a week with no participation data as unknown, not as absent', () => {
+        // Weeks still to come are omitted from the endpoint's payload. Reading
+        // that as "nobody played" would wipe out every baseline in the league.
+        const { byRoster } = world(onIr(), { participationByWeek: participation([1, 2, 3]) });
+        expect(byRoster[1].players[0].baselineGames).toBe(9);
+    });
+});
+
+describe('which lineup slot the absent player could have taken', () => {
+    /** Six healthy weeks, then one week with the star back out. The lineup is
+     * a QB, an RB and a FLEX, and the receiver in the flex is the weakest
+     * starter of the three. */
+    const flexWeek = (outWeekPoints) => {
+        const script = {};
+        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+            script[week] = {
+                playerPoints: { star: 20, qb: 18, sub: 12, wr: 4 },
+                starters: ['qb', 'star', 'wr'],
+            };
+        }
+        script[MIN_BASELINE_GAMES + 1] = {
+            designated: true, starters: ['qb', 'sub', 'wr'],
+            playerPoints: { star: 0, qb: 18, sub: 12, wr: 4, ...outWeekPoints },
+        };
+        return script;
+    };
+
+    it('takes the flex off a receiver, which position matching could never see', () => {
+        const { byRoster } = world(flexWeek(), { rosterPositions: ['QB', 'RB', 'FLEX', 'BN'] });
+        expect(byRoster[1].productionLost).toBe(16); // 20 baseline - the receiver's 4
+    });
+
+    it('falls back to the man\u2019s own position when the slots are unknown', () => {
+        // No roster_positions, so the receiver is invisible and the back can
+        // only displace the other back.
+        const { byRoster } = world(flexWeek());
+        expect(byRoster[1].productionLost).toBe(8); // 20 baseline - the other back's 12
+    });
+
+    it('cannot take a slot he is not eligible for', () => {
+        // The passer is the weakest starter here, but a running back cannot
+        // stand in a QB slot.
+        const { byRoster } = world(flexWeek({ qb: 1, wr: 14 }), { rosterPositions: ['QB', 'RB', 'FLEX', 'BN'] });
+        expect(byRoster[1].productionLost).toBe(6); // 20 baseline - the receiver's 14
+    });
+
+    it('can take a superflex off a quarterback', () => {
+        // A back is eligible for a superflex, so a struggling second passer
+        // sitting in one is a slot he could have had.
+        const script = {};
+        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+            script[week] = { playerPoints: { star: 20, sub: 12, qb: 2 }, starters: ['star', 'qb'] };
+        }
+        script[MIN_BASELINE_GAMES + 1] = {
+            designated: true, starters: ['sub', 'qb'], playerPoints: { star: 0, sub: 12, qb: 2 },
+        };
+        expect(world(script, { rosterPositions: ['RB', 'SUPER_FLEX', 'BN'] }).byRoster[1].productionLost).toBe(18);
+        // The same lineup with a plain QB slot leaves him only the other back.
+        expect(world(script, { rosterPositions: ['RB', 'QB', 'BN'] }).byRoster[1].productionLost).toBe(8);
+    });
+
+    it('does not count the bench as a slot anyone can be displaced from', () => {
+        // scoringSlots drops BN, so the slot list still lines up with starters.
+        const { byRoster } = world(flexWeek(), { rosterPositions: ['BN', 'QB', 'RB', 'FLEX'] });
+        expect(byRoster[1].productionLost).toBe(16);
     });
 });
 

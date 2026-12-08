@@ -4,6 +4,7 @@ import { SegmentedTabs } from '../../../components/ui/SegmentedTabs';
 import { InjuryMethodologyButton } from '../../team/components/InjuryMethodology';
 import { useSeasonMatchups } from '../hooks/useSeasonMatchups';
 import { useSeasonInjuries } from '../../team/hooks/useSeasonInjuries';
+import { useSeasonParticipation } from '../../team/hooks/useSeasonParticipation';
 import { useMarketValues } from '../../tools/hooks/useMarketValues';
 import { summarizeInjuryImpact } from '../../../utils/injuryImpact';
 import { displayTeamName } from '../../../utils/nflData';
@@ -58,13 +59,18 @@ const SLOTS = ['', '', 'hidden sm:block', 'hidden lg:block', 'hidden xl:block'];
 const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) => {
     const { seasonMatchups, loading: matchupsLoading } = useSeasonMatchups(leagueId, currentWeek);
     const { injuriesByWeek, updated, loading, unavailable } = useSeasonInjuries(league?.season);
+    const { participationByWeek } = useSeasonParticipation(league?.season);
     const { data: marketValues } = useMarketValues(league, rosters?.length);
     const [sort, setSort] = useState('burden');
     const listId = useId();
 
     const impact = useMemo(() => (injuriesByWeek && rosters?.length && seasonMatchups
-        ? summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues })
-        : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues]);
+        ? summarizeInjuryImpact({
+            seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues,
+            participationByWeek, rosterPositions: league?.roster_positions,
+        })
+        : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues,
+        participationByWeek, league?.roster_positions]);
 
     const rows = useMemo(() => {
         if (!impact) return [];

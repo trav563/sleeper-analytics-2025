@@ -123,6 +123,47 @@ describe('buildInjuryLog', () => {
         const { rows } = run({ seasonMatchups: matchups, injuriesByWeek: designated });
         expect(rows.map(r => r.pid)).toEqual(['star', 'nameOnly']);
     });
+
+    it('marks a week with no designation that the player sat out', () => {
+        // A player on injured reserve drops off the report, so his weeks there
+        // carry no designation. Painting them as "nothing reported" would read
+        // as health and quietly feed zeros into his baseline.
+        const { rows } = run({
+            seasonMatchups: { 1: week(['star'], { points: { star: 14 } }), 2: week(['star'], { points: { star: 0 } }) },
+            injuriesByWeek: { 1: { '00-0001': entry() } },
+            participationByWeek: { 1: new Set(['star']), 2: new Set([]) },
+        });
+        expect(rows[0].weeks[2]).toMatchObject({ cell: CELL.NO_GAME, appeared: false, designation: null });
+    });
+
+    it('leaves a week clear when there is no participation data for it', () => {
+        const { rows } = run({
+            seasonMatchups: { 1: week(['star']), 2: week(['star']) },
+            injuriesByWeek: { 1: { '00-0001': entry() } },
+            participationByWeek: { 1: new Set(['star']) },
+        });
+        expect(rows[0].weeks[2]).toMatchObject({ cell: CELL.CLEAR, appeared: null });
+    });
+
+    it('takes points as proof the player appeared', () => {
+        const { rows } = run({
+            seasonMatchups: { 1: week(['star'], { points: { star: 12 } }), 2: week(['star'], { points: { star: 9 } }) },
+            injuriesByWeek: { 1: { '00-0001': entry() } },
+            participationByWeek: { 1: new Set(['star']), 2: new Set([]) },
+        });
+        expect(rows[0].weeks[2]).toMatchObject({ cell: CELL.CLEAR, appeared: true });
+    });
+
+    it('still calls a designated week out, not a week with no game', () => {
+        const { rows } = run({
+            seasonMatchups: { 1: week(['star']) },
+            injuriesByWeek: { 1: { '00-0001': entry() } },
+            participationByWeek: { 1: new Set([]) },
+        });
+        expect(rows[0].weeks[1]).toMatchObject({ cell: CELL.OUT });
+        expect(rows[0].outWeeks).toBe(1);
+    });
+
 });
 
 describe('formatWeekRanges', () => {
