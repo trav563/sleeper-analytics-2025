@@ -60,9 +60,9 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
                             {!byesKnown
                                 ? 'This season’s bye weeks aren’t known yet, so a bye cannot be told apart from a scoreless game and no honest baseline can be drawn.'
                                 : productionLost
-                                    ? 'Versus each player’s own healthy average, less what the starter they would have replaced actually scored. Byes and designated weeks are left out of that average.'
-                                    : 'No player had enough healthy games for an honest baseline.'}
-                            {byesKnown && baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} excluded for too small a sample.` : ''}
+                                    ? 'Versus each player’s own healthy average, pulled toward his preseason projection where he has few healthy games, less what the starter he would have replaced actually scored. Byes, designated weeks and weeks he never played are left out of that average.'
+                                    : 'No absence here could be measured against anything.'}
+                            {byesKnown && baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} had neither a healthy game nor a projection.` : ''}
                         </p>
                     </div>
                     <div className="rounded-lg bg-bg-2 border border-line px-4 py-3">
@@ -77,7 +77,7 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
                                 : losses
                                     ? `None of your ${losses} ${losses === 1 ? 'loss was' : 'losses were'} within reach of what the absences cost.`
                                     : 'No losses to explain.'}
-                            {unestimatedOutWeeks ? ` ${unestimatedOutWeeks} out ${unestimatedOutWeeks === 1 ? 'week' : 'weeks'} had no healthy game to estimate from at all, so some games cannot be judged either way.` : ''}
+                            {unestimatedOutWeeks ? ` ${unestimatedOutWeeks} out ${unestimatedOutWeeks === 1 ? 'week' : 'weeks'} had neither a healthy game nor a projection to estimate from, so some games cannot be judged either way.` : ''}
                         </p>
                     </div>
                 </div>
@@ -113,10 +113,18 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
                     <ul className="space-y-1">
                         {worstHit.map(p => (
                             <li key={p.pid} className="flex items-baseline justify-between gap-3 text-sm">
-                                <span className="text-text-dim truncate">
+                                {/* Wraps rather than truncates: the mono detail says whether
+                                    the number came from games or from a projection, and an
+                                    ellipsis at 375px swallowed exactly that. */}
+                                <span className="text-text-dim min-w-0">
                                     {p.name}
                                     <span className="font-mono text-2xs text-text-mute uppercase tracking-wider ml-2">
-                                        {p.baseline} ppg over {p.baselineGames} healthy
+                                        {/* Saying "over 2 healthy" of a number the projection largely
+                                            set would credit the sample with work it did not do. */}
+                                        {p.baseline} ppg {!p.baselineGames ? 'projected'
+                                            : p.baselineProjected
+                                                ? `· ${p.baselineGames} healthy + proj`
+                                                : `over ${p.baselineGames} healthy`}
                                     </span>
                                 </span>
                                 <span className="tnum font-semibold text-text shrink-0">−{p.productionLost.toFixed(1)}</span>

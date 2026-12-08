@@ -218,6 +218,19 @@ export const fetchWeekProjections = async (season, week) => {
 };
 
 /**
+ * Preseason full-season projections, one stat line per player.
+ *
+ * Static: these are published before week 1 and are not revised as the season
+ * runs, which is the whole reason they are useful retrospectively. A player who
+ * tore an ACL in week 2 still carries the full season he was expected to have,
+ * so it is an estimate of his worth that cannot have been contaminated by the
+ * injury being measured. Every entry reports gp 18.
+ */
+export const fetchSeasonProjections = async (season) => {
+    return fetchSleeper(`/projections/nfl/regular/${season}`);
+};
+
+/**
  * Fetch trending players (add/drop)
  * @param {string} type - 'add' or 'drop'
  * @param {number} lookbackHours - hours to look back (default 24)

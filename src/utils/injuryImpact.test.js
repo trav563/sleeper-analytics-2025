@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { summarizeInjuryImpact, MIN_BASELINE_GAMES } from './injuryImpact';
+import { summarizeInjuryImpact, PROJECTION_GAMES } from './injuryImpact';
+
+// A comfortable healthy sample that still leaves the out weeks clear of
+// week 13, which is Star Back's bye in 2026.
+const HEALTHY = 6;
 import byeWeeks from '../data/byeWeeks.json';
 
 // Star Back is BAL, so this is the one week in 2026 he had no game to miss.
@@ -18,7 +22,7 @@ const OUT_SUB = ['Bench Back', 'RB', 'NYJ', 'Out', 'Knee', 'Did Not Participate 
 const rosters = [{ roster_id: 1 }, { roster_id: 2 }];
 
 /** `script` maps week -> { starters, points, designated, opp }. */
-function world(script, { marketValues, participationByWeek, rosterPositions } = {}) {
+function world(script, { marketValues, participationByWeek, rosterPositions, projectedPpg } = {}) {
     const seasonMatchups = {}, injuriesByWeek = {};
     for (const [week, spec] of Object.entries(script)) {
         seasonMatchups[week] = [
@@ -29,7 +33,7 @@ function world(script, { marketValues, participationByWeek, rosterPositions } = 
     }
     return summarizeInjuryImpact({
         seasonMatchups, injuriesByWeek, rosters, players, season: '2026',
-        marketValues, participationByWeek, rosterPositions,
+        marketValues, participationByWeek, rosterPositions, projectedPpg,
     });
 }
 
@@ -40,7 +44,7 @@ const participation = (weeks, absences = []) => Object.fromEntries(weeks.map(wee
 ]));
 
 /** n healthy weeks at a flat score, then the listed out weeks. */
-const season = ({ healthy = MIN_BASELINE_GAMES, healthyScore = 20, outWeeks = [], starters = ['star'], outPoints = {}, opp = 90, points = 100 } = {}) => {
+const season = ({ healthy = HEALTHY, healthyScore = 20, outWeeks = [], starters = ['star'], outPoints = {}, opp = 90, points = 100 } = {}) => {
     const script = {};
     let week = 1;
     for (let i = 0; i < healthy; i++, week++) script[week] = { playerPoints: { star: healthyScore, sub: 3 }, starters: ['star'], points, opp };
@@ -64,20 +68,85 @@ describe('exact counts', () => {
 });
 
 describe('baseline discipline', () => {
-    it('refuses a baseline below the minimum sample and contributes no points', () => {
-        const { byRoster } = world(season({ healthy: MIN_BASELINE_GAMES - 1, outWeeks: [{}] }));
-        expect(byRoster[1].productionLost).toBe(0);
-        expect(byRoster[1].baselinesSkipped).toBe(1);
-        expect(byRoster[1].players[0].baseline).toBeNull();
-    });
-    it('computes a baseline at exactly the minimum sample', () => {
-        const { byRoster } = world(season({ healthy: MIN_BASELINE_GAMES, outWeeks: [{}] }));
-        expect(byRoster[1].players[0].baselineGames).toBe(MIN_BASELINE_GAMES);
+    it('averages the healthy games when there is nothing to project from', () => {
+        const { byRoster } = world(season({ healthy: HEALTHY, outWeeks: [{}] }));
+        expect(byRoster[1].players[0].baselineGames).toBe(HEALTHY);
         expect(byRoster[1].players[0].baseline).toBe(20);
+        expect(byRoster[1].players[0].baselineProjected).toBe(false);
     });
     it('excludes the out weeks from the baseline, so zeros cannot drag it down', () => {
-        const low = world(season({ healthy: MIN_BASELINE_GAMES, healthyScore: 20, outWeeks: [{}, {}, {}] }));
+        const low = world(season({ healthy: HEALTHY, healthyScore: 20, outWeeks: [{}, {}, {}] }));
         expect(low.byRoster[1].players[0].baseline).toBe(20);
+    });
+    it('still gives a short sample a baseline, where it once refused', () => {
+        // One healthy game used to mean no baseline and no points at all,
+        // which said least about the players who missed most.
+        const { byRoster } = world(season({ healthy: 1, outWeeks: [{}] }));
+        expect(byRoster[1].players[0].baseline).toBe(20);
+        expect(byRoster[1].baselinesSkipped).toBe(0);
+        expect(byRoster[1].productionLost).toBe(20);
+    });
+    it('draws nothing when there is neither a healthy game nor a projection', () => {
+        const script = { 1: { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 } } };
+        const { byRoster } = world(script);
+        expect(byRoster[1].players[0].baseline).toBeNull();
+        expect(byRoster[1]).toMatchObject({ baselinesSkipped: 1, productionLost: 0, unestimatedOutWeeks: 1 });
+    });
+});
+
+describe('the preseason projection behind every baseline', () => {
+    const projected = ppg => ({ projectedPpg: { star: ppg } });
+
+    it('answers for a player hurt before he ever played a healthy game', () => {
+        // The case that used to fall through the floor entirely: a star lost in
+        // week 1 had no healthy average, so his absence read as costing nothing.
+        const script = {
+            1: { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points: 95, opp: 100 },
+            2: { designated: true, starters: ['sub'], playerPoints: { star: 0, sub: 3 }, points: 95, opp: 100 },
+        };
+        const bare = world(script).byRoster[1];
+        expect(bare).toMatchObject({ productionLost: 0, expectedWinsLost: 0 });
+        const withPrior = world(script, projected(18)).byRoster[1];
+        expect(withPrior.players[0].baseline).toBe(18);
+        expect(withPrior.productionLost).toBeGreaterThan(14);
+        expect(withPrior.expectedWinsLost).toBeGreaterThan(0.5);
+    });
+
+    it('lets the projection lead a one-game sample', () => {
+        // 1 game at 30 against a projection of 10: (30 + 10*6) / 7.
+        const script = season({ healthy: 1, healthyScore: 30, outWeeks: [{}] });
+        expect(world(script, projected(10)).byRoster[1].players[0].baseline).toBe(12.9);
+    });
+
+    it('splits a sample the same size as the projection is worth', () => {
+        const script = season({ healthy: PROJECTION_GAMES, healthyScore: 30, outWeeks: [{}] });
+        expect(world(script, projected(10)).byRoster[1].players[0].baseline).toBe(20);
+    });
+
+    it('barely moves a long run of games', () => {
+        // 11 games at 30 against a projection of 10: (330 + 60) / 17.
+        const script = season({ healthy: 11, healthyScore: 30, outWeeks: [{}] });
+        expect(world(script, projected(10)).byRoster[1].players[0].baseline).toBe(22.9);
+    });
+
+    it('says when a baseline leaned on the projection', () => {
+        const script = season({ healthy: 2, outWeeks: [{}] });
+        expect(world(script, projected(10)).byRoster[1].players[0].baselineProjected).toBe(true);
+        expect(world(script).byRoster[1].players[0].baselineProjected).toBe(false);
+    });
+
+    it('ignores a projection of zero rather than averaging it in', () => {
+        // Sleeper carries an entry for every player, including those it expects
+        // nothing from; treating that as a real forecast would halve a real one.
+        const script = season({ healthy: 2, healthyScore: 20, outWeeks: [{}] });
+        expect(world(script, projected(0)).byRoster[1].players[0].baseline).toBe(20);
+    });
+
+    it('is less sure from one game plus a projection than from a full season', () => {
+        const narrow = extra => world(season({
+            healthy: extra.healthy, healthyScore: 20, outWeeks: [{ points: 95, opp: 100 }], starters: ['star'],
+        }), projected(20)).byRoster[1].expectedWinsLost;
+        expect(narrow({ healthy: 1 })).toBeLessThan(narrow({ healthy: 11 }));
     });
 });
 
@@ -107,10 +176,10 @@ describe('which starter the absent player displaces', () => {
      * week. `sub` is the weaker back all season; `sub2` is the better one. */
     const twoBacks = ({ outWeekPoints, starters = ['sub', 'sub2'], subHealthy = 3 }) => {
         const script = {};
-        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+        for (let week = 1; week <= HEALTHY; week++) {
             script[week] = { playerPoints: { star: 20, sub: subHealthy, sub2: 15 }, starters: ['star', 'sub', 'sub2'] };
         }
-        script[MIN_BASELINE_GAMES + 1] = { designated: true, starters, playerPoints: { star: 0, ...outWeekPoints } };
+        script[HEALTHY + 1] = { designated: true, starters, playerPoints: { star: 0, ...outWeekPoints } };
         return script;
     };
 
@@ -209,13 +278,13 @@ describe('expected wins lost', () => {
 
     it('spends a lineup slot once when two players at a position are out together', () => {
         const script = {};
-        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+        for (let week = 1; week <= HEALTHY; week++) {
             script[week] = {
                 playerPoints: { star: 20, sub: 10, sub2: 15, newbie: 4 },
                 starters: ['star', 'sub', 'sub2', 'newbie'],
             };
         }
-        script[MIN_BASELINE_GAMES + 1] = {
+        script[HEALTHY + 1] = {
             designated: true, subOut: true, starters: ['sub2', 'newbie'],
             playerPoints: { star: 0, sub: 0, sub2: 15, newbie: 4 },
         };
@@ -283,13 +352,13 @@ describe('which lineup slot the absent player could have taken', () => {
      * starter of the three. */
     const flexWeek = (outWeekPoints) => {
         const script = {};
-        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+        for (let week = 1; week <= HEALTHY; week++) {
             script[week] = {
                 playerPoints: { star: 20, qb: 18, sub: 12, wr: 4 },
                 starters: ['qb', 'star', 'wr'],
             };
         }
-        script[MIN_BASELINE_GAMES + 1] = {
+        script[HEALTHY + 1] = {
             designated: true, starters: ['qb', 'sub', 'wr'],
             playerPoints: { star: 0, qb: 18, sub: 12, wr: 4, ...outWeekPoints },
         };
@@ -319,10 +388,10 @@ describe('which lineup slot the absent player could have taken', () => {
         // A back is eligible for a superflex, so a struggling second passer
         // sitting in one is a slot he could have had.
         const script = {};
-        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+        for (let week = 1; week <= HEALTHY; week++) {
             script[week] = { playerPoints: { star: 20, sub: 12, qb: 2 }, starters: ['star', 'qb'] };
         }
-        script[MIN_BASELINE_GAMES + 1] = {
+        script[HEALTHY + 1] = {
             designated: true, starters: ['sub', 'qb'], playerPoints: { star: 0, sub: 12, qb: 2 },
         };
         expect(world(script, { rosterPositions: ['RB', 'SUPER_FLEX', 'BN'] }).byRoster[1].productionLost).toBe(18);
@@ -368,7 +437,7 @@ describe('bye weeks', () => {
     /** Six healthy weeks at 20, then the player's own bye, then an Out week. */
     const withBye = ({ byeDesignated = false, season = '2026' } = {}) => {
         const script = {};
-        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+        for (let week = 1; week <= HEALTHY; week++) {
             script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
         }
         script[BAL_BYE] = { playerPoints: { star: 0, sub: 3 }, starters: ['star'], designated: byeDesignated };
@@ -389,7 +458,7 @@ describe('bye weeks', () => {
         const row = withBye().byRoster[1].players[0];
         // Averaging the bye in would give 20 * 6 / 7 = 17.1 and understate every loss.
         expect(row.baseline).toBe(20);
-        expect(row.baselineGames).toBe(MIN_BASELINE_GAMES);
+        expect(row.baselineGames).toBe(HEALTHY);
     });
 
     it('never counts a bye as a week lost, even if the report listed the player', () => {

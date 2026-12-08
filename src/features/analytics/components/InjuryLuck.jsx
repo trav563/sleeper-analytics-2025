@@ -5,6 +5,7 @@ import { InjuryMethodologyButton } from '../../team/components/InjuryMethodology
 import { useSeasonMatchups } from '../hooks/useSeasonMatchups';
 import { useSeasonInjuries } from '../../team/hooks/useSeasonInjuries';
 import { useSeasonParticipation } from '../../team/hooks/useSeasonParticipation';
+import { useSeasonProjections } from '../../league/hooks/useSeasonProjections';
 import { useMarketValues } from '../../tools/hooks/useMarketValues';
 import { summarizeInjuryImpact } from '../../../utils/injuryImpact';
 import { displayTeamName } from '../../../utils/nflData';
@@ -60,6 +61,7 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
     const { seasonMatchups, loading: matchupsLoading } = useSeasonMatchups(leagueId, currentWeek);
     const { injuriesByWeek, updated, loading, unavailable } = useSeasonInjuries(league?.season);
     const { participationByWeek } = useSeasonParticipation(league?.season);
+    const { projectedPpg } = useSeasonProjections(league?.season, league?.scoring_settings);
     const { data: marketValues } = useMarketValues(league, rosters?.length);
     const [sort, setSort] = useState('burden');
     const listId = useId();
@@ -67,10 +69,10 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
     const impact = useMemo(() => (injuriesByWeek && rosters?.length && seasonMatchups
         ? summarizeInjuryImpact({
             seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues,
-            participationByWeek, rosterPositions: league?.roster_positions,
+            participationByWeek, rosterPositions: league?.roster_positions, projectedPpg,
         })
         : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues,
-        participationByWeek, league?.roster_positions]);
+        participationByWeek, league?.roster_positions, projectedPpg]);
 
     const rows = useMemo(() => {
         if (!impact) return [];
@@ -166,8 +168,8 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
             <p className="text-2xs text-text-dim mt-3">
                 Burden weights every week a player was ruled out by what that player is worth, against the league
                 median — so one week without a star outweighs three without a bench player. Weeks out and players
-                are exact counts. Estimated points and the losses injuries may explain are modelled, and depend on
-                how many healthy games there were to estimate from, which is why burden sets the default order.
+                are exact counts. Estimated points and the losses injuries may explain are modelled from each
+                player's own healthy games and his preseason projection, which is why burden sets the default order.
                 The losses figure is an expected count, so 1.4 of 4 means the absences were worth about one and a
                 half wins across four defeats, not that one and a half games were lost outright.
                 See how this works.

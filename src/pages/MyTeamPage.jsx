@@ -16,6 +16,7 @@ import { usePlayoffOdds } from '../features/dashboard/hooks/usePlayoffOdds';
 import { useWeekProjections } from '../features/league/hooks/useWeekProjections';
 import { useSeasonInjuries } from '../features/team/hooks/useSeasonInjuries';
 import { useSeasonParticipation } from '../features/team/hooks/useSeasonParticipation';
+import { useSeasonProjections } from '../features/league/hooks/useSeasonProjections';
 import { summarizeInjuryImpact } from '../utils/injuryImpact';
 
 import { fetchLeagueRosters } from '../utils/sleeper';
@@ -55,15 +56,18 @@ const MyTeamPage = () => {
     // take the log down, and without this the model simply loses its one way of
     // spotting weeks on injured reserve.
     const { participationByWeek } = useSeasonParticipation(league?.season);
+    // The prior behind every injury baseline, so a player hurt early still has
+    // an estimate of what he was worth.
+    const { projectedPpg } = useSeasonProjections(league?.season, league?.scoring_settings);
 
     const { data: marketValues, snapshot: marketSnapshot } = useMarketValues(league, rosters?.length);
     const injuryImpact = useMemo(() => (injuriesByWeek && rosters?.length
         ? summarizeInjuryImpact({
             seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues,
-            participationByWeek, rosterPositions: league?.roster_positions,
+            participationByWeek, rosterPositions: league?.roster_positions, projectedPpg,
         })
         : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues,
-        participationByWeek, league?.roster_positions]);
+        participationByWeek, league?.roster_positions, projectedPpg]);
 
     const [prevSeasonRosters, setPrevSeasonRosters] = useState(null);
     useEffect(() => {

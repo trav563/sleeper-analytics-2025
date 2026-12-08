@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Info, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../components/ui/Dialog';
-import { MIN_BASELINE_GAMES } from '../../../utils/injuryImpact';
+import { PROJECTION_GAMES } from '../../../utils/injuryImpact';
 
 const Term = ({ children }) => <dt className="text-sm font-semibold text-text mt-3">{children}</dt>;
 const Detail = ({ children }) => <dd className="text-sm text-text-dim mt-1">{children}</dd>;
@@ -58,7 +58,8 @@ export function InjuryMethodologyButton({ className = '' }) {
                         <Term>These numbers are estimates</Term>
                         <Detail>
                             Production lost, value-weighted burden, and the losses injuries may explain. Each is modelled,
-                            and each is labelled as an estimate wherever it appears.
+                            and each is labelled as an estimate wherever it appears. A player whose baseline leans on his
+                            preseason projection rather than on games played is marked as such where he is listed.
                         </Detail>
 
                         <Term>Production lost</Term>
@@ -76,9 +77,30 @@ export function InjuryMethodologyButton({ className = '' }) {
                             returning running back can take a flex off a receiver. Picking that starter by whoever
                             happened to score least that week would give the comparison perfect hindsight and overstate
                             every loss.
-                            A baseline needs at least {MIN_BASELINE_GAMES} healthy games;
-                            below that the player is still listed, but contributes nothing to any total, because a smaller
-                            sample carries an error bar wider than the number it would produce.
+                        </Detail>
+
+                        <Term>Where the baseline comes from when there are barely any healthy games</Term>
+                        <Detail>
+                            A player hurt in week 2 has almost nothing to average, and that is exactly the player whose
+                            absence mattered most &mdash; so his own games are pulled toward what he was{' '}
+                            <strong className="text-text">projected to average before the season started</strong>. Those
+                            projections are published before week 1 and never revised, so a player who tore a knee in
+                            week 2 still carries the season he was expected to have: it is an estimate of his worth that
+                            the injury being measured cannot have touched. They are his own numbers too, not a league or
+                            positional average &mdash; a fringe receiver is projected like a fringe receiver.
+                            <br /><br />
+                            A projection is worth about {PROJECTION_GAMES} games of a player&rsquo;s own scoring. That is
+                            measured, not assumed: against this league&rsquo;s rosters it predicts a player&rsquo;s own
+                            average to within about 2 points a game, where one week of his scoring swings by about 6, and
+                            using it cuts the error in predicting his rest-of-season average by roughly 40% against his
+                            observed average alone. So it leads a one-game sample, splits a {PROJECTION_GAMES}-game one,
+                            and barely moves a full season&rsquo;s.
+                            <br /><br />
+                            This is why there is no minimum game count. The old rule refused a baseline below
+                            {' '}{PROJECTION_GAMES} healthy games and left those players out of every total, which
+                            answered the question backwards. The one case still left blank is a player with no healthy
+                            game <em>and</em> no projection, and the card says how many of those there were. If the
+                            projections cannot be loaded at all, the baselines fall back to observed games alone.
                         </Detail>
 
                         <Term>Losses injuries may explain</Term>

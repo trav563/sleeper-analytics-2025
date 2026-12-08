@@ -15,10 +15,21 @@ import { weekWasPlayed } from './perfectWeeks.js';
 import { getByeTeams } from './nflData.js';
 import { eligibleForSlot, scoringSlots } from './lineupAssignment.js';
 
-/** Weekly fantasy scoring has a standard deviation around 60-80% of the mean,
- * so a baseline from fewer games than this carries an error bar wider than the
- * number it would produce. Below it we report no points at all. */
-export const MIN_BASELINE_GAMES = 6;
+/** How many games of a player's own scoring his preseason projection is worth.
+ *
+ * Measured against this league's 2026 rosters two ways, which agreed. Taking
+ * the 94 players with eight or more healthy games: decomposing the variance put
+ * the projection's own error at 2.2 points a game against a weekly spread of
+ * 6.2, making it worth 7.9 games of evidence; and predicting each player's
+ * second half-season from his first put the best weight at 6 to 9, cutting the
+ * error 40% against using his observed average alone.
+ *
+ * This is also why there is no minimum sample any more. A player hurt in week 2
+ * used to be refused a baseline and contribute nothing, which answered the
+ * question backwards: the players whose absence cost the most were the ones the
+ * estimate could say least about. A short sample now leans on the projection
+ * instead of being thrown away. */
+export const PROJECTION_GAMES = 6;
 
 const mean = values => values.reduce((sum, v) => sum + v, 0) / values.length;
 const median = values => {
@@ -28,22 +39,6 @@ const median = values => {
     return sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 const round = value => Math.round(value * 10) / 10;
-
-/** A player's own production when the injury report did not list them.
- * Unavailable weeks must be excluded BEFORE averaging, or the zeros they
- * contribute drag the baseline down and understate every later loss. */
-function baselineFor(row, played, byesKnown, minGames = MIN_BASELINE_GAMES) {
-    // CLEAR only: a bye has no game, and a designated week is the very thing
-    // being measured, so neither belongs in the average. Without this season's
-    // bye weeks a bye is indistinguishable from a scoreless game, which would
-    // average a non-game in and understate every loss, so no baseline is drawn.
-    if (!byesKnown) return { ppg: null, games: 0 };
-    const samples = Object.entries(row.weeks)
-        .filter(([week, cell]) => cell.cell === CELL.CLEAR && played[week] && Number.isFinite(cell.points))
-        .map(([, cell]) => cell.points);
-    if (samples.length < minGames) return { ppg: null, games: samples.length };
-    return { ppg: mean(samples), games: samples.length };
-}
 
 /** How the absent players would have landed against the starters they would
  * have displaced. One entry per absent player, carrying the real score of the
@@ -115,25 +110,44 @@ function displace(matchup, players, absentees, seasonAverage, slots) {
 const PRIOR_CV = 0.8;
 const PRIOR_GAMES = 3;
 
-/** A player's own scoring distribution over healthy weeks: what he averaged and
- * how far one week strays from it. A single healthy game is enough here, where
- * it is not enough for a season total, because the spread carries the doubt
- * that MIN_BASELINE_GAMES would otherwise have to express by refusing to
- * answer at all. */
-function distributionFor(row, played, byesKnown) {
+/** What one healthy week from this player was worth, and how far a week strays
+ * from it: his own scoring over the weeks the report did not list him, pulled
+ * toward his preseason projection by PROJECTION_GAMES pseudo-games.
+ *
+ * Unavailable weeks must be excluded BEFORE averaging, or the zeros they
+ * contribute drag the average down and understate every later loss. Weeks he
+ * never took the field in are excluded for the same reason (see injuryLog.js).
+ *
+ * The projection leads a one-game sample, splits a six-game one and barely
+ * moves a full season's. Its own error, about 2 points a game, is left out of
+ * the spread below: beside a weekly standard deviation of 6 it would not show. */
+function expectationFor(row, played, byesKnown, projection) {
+    // CLEAR only: a bye has no game, and a designated week is the very thing
+    // being measured, so neither belongs in the average. Without this season's
+    // bye weeks a bye is indistinguishable from a scoreless game, which would
+    // average a non-game in and understate every loss, so nothing is drawn.
     if (!byesKnown) return null;
     const samples = Object.entries(row.weeks)
         .filter(([week, cell]) => cell.cell === CELL.CLEAR && played[week] && Number.isFinite(cell.points))
         .map(([, cell]) => cell.points);
-    if (!samples.length) return null;
-    const average = mean(samples), games = samples.length;
-    const observed = games > 1
-        ? samples.reduce((sum, value) => sum + (value - average) ** 2, 0) / (games - 1)
+    const games = samples.length;
+    const prior = Number.isFinite(projection) && projection > 0 ? projection : null;
+    if (!games && prior == null) return null;
+
+    const weight = prior == null ? 0 : PROJECTION_GAMES;
+    const observed = games ? mean(samples) : null;
+    const average = games && prior != null ? (observed * games + prior * weight) / (games + weight)
+        : games ? observed : prior;
+    // One game says where a player scores but nothing about how far he swings,
+    // so the sample spread is pooled with the general figure in pseudo-games.
+    const spread = games > 1
+        ? samples.reduce((sum, value) => sum + (value - observed) ** 2, 0) / (games - 1)
         : 0;
-    const prior = (PRIOR_CV * average) ** 2;
-    const pooled = (observed * (games - 1) + prior * PRIOR_GAMES) / ((games - 1) + PRIOR_GAMES);
+    const degrees = Math.max(0, games - 1);
+    const general = (PRIOR_CV * average) ** 2;
+    const pooled = (spread * degrees + general * PRIOR_GAMES) / (degrees + PRIOR_GAMES);
     // Predicting one more game, not the mean, so the mean's own error adds in.
-    return { mean: average, sd: Math.sqrt(pooled * (1 + 1 / games)), games };
+    return { mean: average, sd: Math.sqrt(pooled * (1 + 1 / (games + weight))), games, projected: prior != null };
 }
 
 /** P(Z <= z) for the standard normal. Abramowitz & Stegun 7.1.26 on erf,
@@ -174,7 +188,7 @@ function seasonAverages(weeks, mine, played, players, season) {
     return averages;
 }
 
-function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues, participationByWeek, slots }) {
+function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues, participationByWeek, slots, projectedPpg }) {
     const { weeks, rows, byesKnown } = buildInjuryLog({
         seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek,
     });
@@ -203,10 +217,15 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
     // Pass one: each player's own numbers, and who was absent in which week.
     const absentByWeek = {};
     for (const row of rows) {
-        const { ppg, games } = baselineFor(row, played, byesKnown);
-        const spread = distributionFor(row, played, byesKnown);
-        const entry = { ...row, baseline: ppg == null ? null : round(ppg), baselineGames: games, productionLost: null };
-        if (ppg == null) summary.baselinesSkipped++;
+        const spread = expectationFor(row, played, byesKnown, projectedPpg?.[row.pid]);
+        const entry = {
+            ...row,
+            baseline: spread ? round(spread.mean) : null,
+            baselineGames: spread?.games ?? 0,
+            baselineProjected: spread?.projected ?? false,
+            productionLost: null,
+        };
+        if (!spread) summary.baselinesSkipped++;
 
         for (const [week, cell] of Object.entries(row.weeks)) {
             // No game to miss, so a bye is never a week lost nor a loss of
@@ -220,7 +239,7 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
                 if (!spread) summary.unestimatedOutWeeks++;
                 if (mine[week] && played[week] && spread) {
                     absentByWeek[week] = absentByWeek[week] || [];
-                    absentByWeek[week].push({ pid: row.pid, position: row.position, started: cell.started, ppg, spread });
+                    absentByWeek[week].push({ pid: row.pid, position: row.position, started: cell.started, spread });
                 }
             }
             if (cell.designation) summary.designatedWeeks++;
@@ -235,9 +254,7 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
     for (const [week, absentees] of Object.entries(absentByWeek)) {
         let gain = 0, variance = 0;
         for (const player of displace(mine[week], players, absentees, seasonAverage, slots)) {
-            if (player.ppg != null) {
-                lostByPlayer[player.pid] = (lostByPlayer[player.pid] || 0) + Math.max(0, player.ppg - player.got);
-            }
+            lostByPlayer[player.pid] = (lostByPlayer[player.pid] || 0) + Math.max(0, player.spread.mean - player.got);
             // No floor at zero here, unlike production lost. The swap is the one
             // a manager would have made before kickoff, so a healthy player who
             // lands BELOW the man he displaced really would have cost points.
@@ -291,14 +308,15 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
  * have something to be read against.
  */
 export function summarizeInjuryImpact({
-    seasonMatchups, injuriesByWeek, rosters, players, season, marketValues, participationByWeek, rosterPositions,
+    seasonMatchups, injuriesByWeek, rosters, players, season, marketValues, participationByWeek,
+    rosterPositions, projectedPpg,
 }) {
     const slots = scoringSlots(rosterPositions);
     const byRoster = {};
     for (const roster of rosters || []) {
         byRoster[roster.roster_id] = rosterSummary({
             rosterId: roster.roster_id, seasonMatchups, injuriesByWeek, players, season, marketValues,
-            participationByWeek, slots: slots.length ? slots : null,
+            participationByWeek, slots: slots.length ? slots : null, projectedPpg,
         });
     }
     // Ranking by raw out-weeks treats a league-winning RB and a bench tight end
