@@ -13,7 +13,7 @@ const ordinal = n => {
 const InjuryImpact = ({ summary, teamCount, medianWeeksMissed, valuesKnown }) => {
     if (!summary || !summary.playersAffected) return null;
 
-    const { outWeeks, sidelinedWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
+    const { outWeeks, sidelinedWeeks, leftEarlyWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
         productionLost, closeLosses, expectedWinsLost, losses, unestimatedOutWeeks,
         rank, baselinesSkipped, players, byesKnown } = summary;
     const listedWeeks = [...closeLosses].map(g => g.week).sort((a, b) => a - b);
@@ -42,6 +42,13 @@ const InjuryImpact = ({ summary, teamCount, medianWeeksMissed, valuesKnown }) =>
                 Exact counts · {outWeeks} ruled out on the report, {sidelinedWeeks} sidelined with nothing reported
                 {relative ? ` · ${relative.toFixed(1)}× the league median` : ''}
             </p>
+            {/* Not added into weeks missed: he was there, so it is not a week
+                without him. It still costs points, which the estimate carries. */}
+            {leftEarlyWeeks ? (
+                <p className="font-mono text-2xs text-text-mute uppercase tracking-wider">
+                    Plus {leftEarlyWeeks} {leftEarlyWeeks === 1 ? 'game' : 'games'} a player left early, counted in the estimate below, not above
+                </p>
+            ) : null}
             {/* Kept off the line above: the rank weights each absence by what the
                 player is worth, so it is not one of the exact counts. */}
             {valuesKnown && rank && teamCount ? (
@@ -63,7 +70,7 @@ const InjuryImpact = ({ summary, teamCount, medianWeeksMissed, valuesKnown }) =>
                             {!byesKnown
                                 ? 'This season’s bye weeks aren’t known yet, so a bye cannot be told apart from a scoreless game and no honest baseline can be drawn.'
                                 : productionLost
-                                    ? 'Versus each player’s own healthy average, pulled toward his preseason projection where he has few healthy games, less what the starter he would have replaced actually scored. Byes, designated weeks and weeks he never played are left out of that average.'
+                                    ? 'Versus each player’s own healthy average, pulled toward his preseason projection where he has few healthy games, less what the starter he would have replaced actually scored. A game he started and left early counts the shortfall against that average instead, since nobody came in for him. Byes, designated weeks, and weeks he never played or left early are kept out of the average itself.'
                                     : 'No absence here could be measured against anything.'}
                             {byesKnown && baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} had neither a healthy game nor a projection.` : ''}
                         </p>

@@ -22,7 +22,7 @@ const OUT_SUB = ['Bench Back', 'RB', 'NYJ', 'Out', 'Knee', 'Did Not Participate 
 const rosters = [{ roster_id: 1 }, { roster_id: 2 }];
 
 /** `script` maps week -> { starters, points, designated, opp }. */
-function world(script, { marketValues, participationByWeek, rosterPositions, projectedPpg } = {}) {
+function world(script, { marketValues, participationByWeek, leftEarlyByWeek, rosterPositions, projectedPpg } = {}) {
     const seasonMatchups = {}, injuriesByWeek = {};
     for (const [week, spec] of Object.entries(script)) {
         seasonMatchups[week] = [
@@ -33,9 +33,16 @@ function world(script, { marketValues, participationByWeek, rosterPositions, pro
     }
     return summarizeInjuryImpact({
         seasonMatchups, injuriesByWeek, rosters, players, season: '2026',
-        marketValues, participationByWeek, rosterPositions, projectedPpg,
+        marketValues, participationByWeek, leftEarlyByWeek, rosterPositions, projectedPpg,
     });
 }
+
+/** Weeks a player took the field and left it: [week, pid] pairs. */
+const leftEarly = (pairs = []) => pairs.reduce((out, [week, pid]) => {
+    out[week] = out[week] || new Set();
+    out[week].add(pid);
+    return out;
+}, {});
 
 /** Everyone played every week except the pairs listed as [week, pid]. */
 const participation = (weeks, absences = []) => Object.fromEntries(weeks.map(week => [
@@ -572,5 +579,102 @@ describe('ranking weights who was lost, not how many weeks', () => {
         const { medianValueWeighted } = twoRosters({ star: 100, qb: 9000 });
         // Two rosters: 300 and 9000.
         expect(medianValueWeighted).toBe((300 + 9000) / 2);
+    });
+});
+
+// A man who starts, is hurt on the opening drive and is helped off has a full
+// stat line, a gp of 1 and nothing on the report, because he was fit at
+// kickoff. Before this his near-empty score was banked as a healthy game, which
+// deflated the baseline of exactly the player whose later absence cost most.
+describe('a game left early', () => {
+    const ALL = Array.from({ length: HEALTHY + 2 }, (_, i) => i + 1);
+
+    it('keeps the short outing out of the baseline instead of averaging its zero in', () => {
+        const script = season({ healthy: HEALTHY, healthyScore: 20, outWeeks: [{}] });
+        const short = HEALTHY + 2;
+        script[short] = { playerPoints: { star: 0, sub: 3 }, starters: ['star'] };
+        const banked = world(script, { participationByWeek: participation(ALL) });
+        const kept = world(script, {
+            participationByWeek: participation(ALL),
+            leftEarlyByWeek: leftEarly([[short, 'star']]),
+        });
+        expect(banked.byRoster[1].players[0].baseline).toBeLessThan(20);
+        expect(kept.byRoster[1].players[0].baseline).toBe(20);
+        expect(kept.byRoster[1].players[0].baselineGames).toBe(HEALTHY);
+    });
+
+    it('charges the shortfall against his own average, with no starter displaced', () => {
+        const short = HEALTHY + 1;
+        const script = season({ healthy: HEALTHY, healthyScore: 20 });
+        script[short] = { playerPoints: { star: 4, sub: 3 }, starters: ['star'], points: 100, opp: 90 };
+        const { byRoster } = world(script, {
+            participationByWeek: participation(Array.from({ length: short }, (_, i) => i + 1)),
+            leftEarlyByWeek: leftEarly([[short, 'star']]),
+        });
+        // 20 of his own, less the 4 he managed. Nobody came in for him, so the
+        // bench back's score never enters it.
+        expect(byRoster[1].players[0].productionLost).toBe(16);
+        expect(byRoster[1].leftEarlyWeeks).toBe(1);
+        expect(byRoster[1].leftEarlyStarts).toBe(1);
+    });
+
+    it('costs nothing when the short outing still beat his average', () => {
+        const short = HEALTHY + 1;
+        const script = season({ healthy: HEALTHY, healthyScore: 20 });
+        script[short] = { playerPoints: { star: 31, sub: 3 }, starters: ['star'] };
+        const { byRoster } = world(script, {
+            participationByWeek: participation(Array.from({ length: short }, (_, i) => i + 1)),
+            leftEarlyByWeek: leftEarly([[short, 'star']]),
+        });
+        // Paying out here would reward the roster for an efficient few snaps,
+        // which is what a benching looks like from the outside.
+        expect(byRoster[1].players[0].productionLost).toBe(0);
+    });
+
+    it('costs nothing when he was on the bench that week', () => {
+        const short = HEALTHY + 1;
+        const script = season({ healthy: HEALTHY, healthyScore: 20 });
+        script[short] = { playerPoints: { star: 0, sub: 3 }, starters: ['sub'] };
+        const { byRoster } = world(script, {
+            participationByWeek: participation(Array.from({ length: short }, (_, i) => i + 1)),
+            leftEarlyByWeek: leftEarly([[short, 'star']]),
+        });
+        expect(byRoster[1].players[0].productionLost).toBe(0);
+        expect(byRoster[1].leftEarlyWeeks).toBe(1);
+        expect(byRoster[1].leftEarlyStarts).toBe(0);
+    });
+
+    it('is not counted as a week missed: he was there', () => {
+        const short = HEALTHY + 1;
+        const script = season({ healthy: HEALTHY, healthyScore: 20 });
+        script[short] = { playerPoints: { star: 1, sub: 3 }, starters: ['star'] };
+        const { byRoster } = world(script, {
+            participationByWeek: participation(Array.from({ length: short }, (_, i) => i + 1)),
+            leftEarlyByWeek: leftEarly([[short, 'star']]),
+        });
+        expect(byRoster[1]).toMatchObject({ outWeeks: 0, sidelinedWeeks: 0, leftEarlyWeeks: 1 });
+    });
+});
+
+describe('players hit', () => {
+    const WEEKS = Array.from({ length: HEALTHY + 1 }, (_, i) => i + 1);
+
+    it('counts a player who missed a week he would have been in the lineup for', () => {
+        const { byRoster } = world(season({ healthy: HEALTHY, outWeeks: [{}], starters: ['star'] }),
+            { participationByWeek: participation(WEEKS) });
+        expect(byRoster[1].playersAffected).toBe(1);
+    });
+
+    it('leaves out a man who was never in the lineup all season', () => {
+        // Rows open on any evidence of unavailability, so a deep bench player
+        // who sat out one week reaches the log. He was not a loss the manager
+        // felt, and counting him made this read 32 of a 33-man roster.
+        const script = season({ healthy: HEALTHY, outWeeks: [{}], starters: ['star'] });
+        const { byRoster } = world(script, {
+            // 'sub2' never starts anywhere in `season`, and misses the last week.
+            participationByWeek: participation(WEEKS, [[HEALTHY + 1, 'sub2']]),
+        });
+        expect(byRoster[1].players.map(p => p.pid)).toContain('sub2');
+        expect(byRoster[1].playersAffected).toBe(1);
     });
 });

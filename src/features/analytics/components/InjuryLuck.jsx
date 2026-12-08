@@ -63,7 +63,7 @@ const SLOTS = ['', '', 'hidden sm:block', 'hidden lg:block', 'hidden xl:block'];
 const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) => {
     const { seasonMatchups, loading: matchupsLoading } = useSeasonMatchups(leagueId, currentWeek);
     const { injuriesByWeek, updated, loading, unavailable } = useSeasonInjuries(league?.season);
-    const { participationByWeek } = useSeasonParticipation(league?.season);
+    const { participationByWeek, leftEarlyByWeek } = useSeasonParticipation(league?.season);
     const { projectedPpg } = useSeasonProjections(league?.season, league?.scoring_settings);
     const { data: marketValues } = useMarketValues(league, rosters?.length);
     const [sort, setSort] = useState('burden');
@@ -72,10 +72,10 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
     const impact = useMemo(() => (injuriesByWeek && rosters?.length && seasonMatchups
         ? summarizeInjuryImpact({
             seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues,
-            participationByWeek, rosterPositions: league?.roster_positions, projectedPpg,
+            participationByWeek, leftEarlyByWeek, rosterPositions: league?.roster_positions, projectedPpg,
         })
         : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues,
-        participationByWeek, league?.roster_positions, projectedPpg]);
+        participationByWeek, leftEarlyByWeek, league?.roster_positions, projectedPpg]);
 
     const rows = useMemo(() => {
         if (!impact) return [];

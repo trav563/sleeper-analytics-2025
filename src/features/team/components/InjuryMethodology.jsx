@@ -43,10 +43,16 @@ export function InjuryMethodologyButton({ className = '' }) {
                             Sleeper only exposes a player&rsquo;s status right now, with no week attached, so the season history
                             could not be rebuilt from it. Each section header shows when the report was last updated.
                             <br /><br />
-                            One thing the report cannot say is who actually took the field: a player placed on injured
-                            reserve stops being filed on it altogether, so those weeks carry no designation at all. For
-                            that, Sleeper&rsquo;s weekly stats supply who was credited with a game, which is what keeps a
-                            long absence from being read as a run of healthy weeks.
+                            The report is a <strong className="text-text">pre-game</strong> document about players still on
+                            an active roster, and that leaves three holes it cannot fill. A player placed on injured
+                            reserve stops being filed on it altogether. A player hurt during a game was never listed for
+                            it, because he was fit at kickoff. And a player who goes from one straight to the other is
+                            never listed at all.
+                            <br /><br />
+                            Sleeper&rsquo;s weekly stats close them. They say who was credited with a game, which keeps a
+                            long absence from reading as a run of healthy weeks; and they carry offensive snap counts,
+                            which say whether a man who took the field stayed on it. Availability is what the sections
+                            below are actually built on. The report is one witness to it, not the definition.
                         </Detail>
 
                         <Term>These numbers are exact</Term>
@@ -63,6 +69,50 @@ export function InjuryMethodologyButton({ className = '' }) {
                             <br /><br />
                             A man who would not have started that week still costs nothing, sidelined or not; that is
                             decided the same way for both.
+                            <br /><br />
+                            A game a player <strong className="text-text">left early</strong> is counted separately and
+                            is deliberately not added into weeks missed: he was there, so it is not a week without him.
+                            What it cost is in the estimate below instead.
+                        </Detail>
+
+                        <Term>Who appears here at all</Term>
+                        <Detail>
+                            Any of three things opens a row, and the player needs only one of them: the report named him
+                            that season; he was seen leaving a game early; or he played at some point and then, still on
+                            your roster, stopped.
+                            <br /><br />
+                            The last of those is the one that matters most and the one this used to miss. Until it was
+                            added, a row existed only for players the report had named, so a starter hurt mid-game and
+                            then placed on injured reserve could miss ten straight weeks and never appear here &mdash;
+                            counted as nothing at all, because the one source that would have named him is the one he had
+                            dropped off.
+                            <br /><br />
+                            It takes <em>both</em> halves: having played, and then not. A player who never appeared all
+                            season is left out, because nothing in this data separates an injury from a taxi-squad stash
+                            or an unsigned free agent, and counting him would hand every bench a full season of
+                            absences.
+                        </Detail>
+
+                        <Term>A game left early</Term>
+                        <Detail>
+                            A player who starts, is hurt on the opening drive and is helped off has a full stat line, a
+                            game credited to him, nothing on that week&rsquo;s report and a near-empty score. That week
+                            used to be banked as a healthy game, which deflated the average of exactly the player whose
+                            later absence cost the most, and then charged every one of those later weeks against the
+                            lowered figure.
+                            <br /><br />
+                            It is caught by snap share: the fraction of his team&rsquo;s offensive plays he was on the
+                            field for, against <strong className="text-text">his own usual share</strong>, never an
+                            absolute one &mdash; a rotational back at a fifth of the snaps every week is being used
+                            normally, while an every-down receiver at a fifth for one week left the field. Three weeks of
+                            snap counts are needed before any week of his is judged.
+                            <br /><br />
+                            Flagged weeks are followed by an injury-report entry about twelve times as often as
+                            unflagged ones, which is the only independent check available &mdash; the report being silent
+                            by definition on an injury that happened after kickoff. Those weeks are kept out of the
+                            healthy average at both tails, short outings that scored well included, so that what is
+                            dropped never depends on the score it produced. What it cost is the shortfall against his
+                            own average, floored at zero and with no starter displaced, because nobody came in for him.
                         </Detail>
 
                         <Term>These numbers are estimates</Term>
@@ -165,6 +215,8 @@ export function InjuryMethodologyButton({ className = '' }) {
                             <strong className="text-text"> Did not play, nothing reported</strong> is the week he was on the
                             roster, carried no designation and still took no part in a game, which is what a stay on injured
                             reserve looks like from the outside; those weeks are kept out of every average.
+                            <strong className="text-text"> Left the game early</strong> is the week he did take the field
+                            and then played a fraction of his usual snaps; it is kept out of every average too.
                             A player is left blank for weeks
                             they were not on this roster, so an injury before you acquired them is never counted against you.
                             Byes are marked separately, since a missing score there is a schedule gap, not an injury.
@@ -172,6 +224,18 @@ export function InjuryMethodologyButton({ className = '' }) {
 
                         <Term>Known limits</Term>
                         <Detail>
+                            A <strong className="text-text">healthy scratch cannot be told from an injury</strong>: both are
+                            a week on the roster with no game played and nothing reported. Playing hurt at full snaps cannot be
+                            measured at all &mdash; there is no signal for it, so a man who limped through a whole game at 40%
+                            of himself reads as healthy here. Kickers and defences take no offensive snaps, so leaving a game
+                            early is never detected for them. And a player who missed the whole season is left out, for the
+                            reason given above.
+                            <br /><br />
+                            What is <em>not</em> a limit, though it looks like one: a good player starting and scoring almost
+                            nothing with no signal against the week. Those weeks were checked, and they are followed by an
+                            absence at the same rate as every other week &mdash; so they are bad games, not hidden injuries.
+                            A collapsed score is not evidence of one, which is why nothing here is built on it.
+                            <br /><br />
                             About 96% of fantasy-relevant players on the report match to a Sleeper player; one that cannot be
                             matched is left out rather than guessed. The current week only appears once the league publishes
                             its report, usually Wednesday to Friday &mdash; until then the live status on the dashboard is the

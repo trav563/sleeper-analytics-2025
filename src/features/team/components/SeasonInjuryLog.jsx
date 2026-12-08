@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { SectionCard } from '../../../components/ui/SectionCard';
 import { PlayerHeadshot } from '../../../components/ui/PlayerHeadshot';
-import { buildInjuryLog, formatWeekRanges, designationWeeks, CELL } from '../../../utils/injuryLog';
+import { buildInjuryLog, formatWeekRanges, designationWeeks, cellWeeks, CELL } from '../../../utils/injuryLog';
 import { InjuryMethodologyButton } from './InjuryMethodology';
 
 // A cell has to say "we don't know" as clearly as it says "out", or a season
@@ -13,6 +13,9 @@ const CELL_STYLE = {
     [CELL.PRODUCED]: 'bg-[color-mix(in_oklab,var(--good)_50%,var(--bg-3))]',
     [CELL.BYE]: 'bg-bg-3 ring-1 ring-inset ring-line-strong',
     [CELL.NO_GAME]: 'bg-[color-mix(in_oklab,var(--bad)_18%,var(--bg-3))]',
+    // Amber, not red: he did play. Muted well below the solid warn of a
+    // Questionable week so the two never read as the same cell.
+    [CELL.LEFT_EARLY]: 'bg-[color-mix(in_oklab,var(--warn)_35%,var(--bg-3))]',
     [CELL.CLEAR]: 'bg-bg-3',
     [CELL.OFF_ROSTER]: 'bg-transparent ring-1 ring-inset ring-[var(--line)]',
 };
@@ -23,10 +26,11 @@ const CELL_LABEL = {
     [CELL.PRODUCED]: 'Designated but played',
     [CELL.BYE]: 'Bye week',
     [CELL.NO_GAME]: 'Did not play, nothing reported',
+    [CELL.LEFT_EARLY]: 'Left the game early',
     [CELL.CLEAR]: 'Not on the report',
     [CELL.OFF_ROSTER]: 'Not on this roster',
 };
-const LEGEND = [CELL.OUT, CELL.DOUBTFUL, CELL.QUESTIONABLE, CELL.PRODUCED, CELL.BYE, CELL.NO_GAME, CELL.CLEAR, CELL.OFF_ROSTER];
+const LEGEND = [CELL.OUT, CELL.DOUBTFUL, CELL.QUESTIONABLE, CELL.PRODUCED, CELL.BYE, CELL.NO_GAME, CELL.LEFT_EARLY, CELL.CLEAR, CELL.OFF_ROSTER];
 
 const describeCell = (week, cell) => {
     const base = `Week ${week}: ${CELL_LABEL[cell.cell] || 'Unknown'}`;
@@ -51,11 +55,11 @@ function WeekStrip({ weeks, row }) {
     );
 }
 
-const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWeek, participationByWeek, updated, unavailable }) => {
+const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWeek, participationByWeek, leftEarlyByWeek, updated, unavailable }) => {
     const { weeks, rows } = useMemo(() => buildInjuryLog({
         seasonMatchups, injuriesByWeek, rosterId: roster?.roster_id, players, season: league?.season,
-        participationByWeek,
-    }), [seasonMatchups, injuriesByWeek, roster?.roster_id, players, league?.season, participationByWeek]);
+        participationByWeek, leftEarlyByWeek,
+    }), [seasonMatchups, injuriesByWeek, roster?.roster_id, players, league?.season, participationByWeek, leftEarlyByWeek]);
 
     if (unavailable) {
         return (
@@ -95,6 +99,7 @@ const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWe
                         {rows.map(row => {
                             const out = designationWeeks(row, 'Out');
                             const iffy = [...designationWeeks(row, 'Doubtful'), ...designationWeeks(row, 'Questionable')];
+                            const early = cellWeeks(row, CELL.LEFT_EARLY);
                             return (
                                 <li key={row.pid} className="min-h-11 bg-bg-2 border border-line rounded-md p-2.5 md:flex md:items-center md:gap-4">
                                     <div className="flex items-center gap-3 min-w-0 md:w-[46%]">
@@ -109,10 +114,14 @@ const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWe
                                     </div>
                                     <div className="mt-2.5 md:mt-0 md:flex-1 min-w-0">
                                         <WeekStrip weeks={weeks} row={row} />
-                                        <p className="font-mono text-2xs text-text-dim mt-1.5 truncate">
+                                        {/* Wraps rather than truncates. The week lists are the row's
+                                            evidence, and at 375px an ellipsis cut the last of them —
+                                            which is now "left early", the one the report cannot say. */}
+                                        <p className="font-mono text-2xs text-text-dim mt-1.5">
                                             {out.length ? <span className="text-bad">Out {formatWeekRanges(out)}</span> : null}
                                             {out.length && iffy.length ? ' · ' : null}
                                             {iffy.length ? <span className="text-warn">Listed {formatWeekRanges(iffy)}</span> : null}
+                                            {early.length ? <>{out.length || iffy.length ? ' · ' : null}<span className="text-warn">Left early {formatWeekRanges(early)}</span></> : null}
                                             {row.producedWhileDesignated ? ` · played ${row.producedWhileDesignated}` : null}
                                         </p>
                                     </div>

@@ -55,7 +55,7 @@ const MyTeamPage = () => {
     // Separate from the injury report on purpose: a Sleeper outage must not
     // take the log down, and without this the model simply loses its one way of
     // spotting weeks on injured reserve.
-    const { participationByWeek } = useSeasonParticipation(league?.season);
+    const { participationByWeek, leftEarlyByWeek } = useSeasonParticipation(league?.season);
     // The prior behind every injury baseline, so a player hurt early still has
     // an estimate of what he was worth.
     const { projectedPpg } = useSeasonProjections(league?.season, league?.scoring_settings);
@@ -64,10 +64,10 @@ const MyTeamPage = () => {
     const injuryImpact = useMemo(() => (injuriesByWeek && rosters?.length
         ? summarizeInjuryImpact({
             seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues,
-            participationByWeek, rosterPositions: league?.roster_positions, projectedPpg,
+            participationByWeek, leftEarlyByWeek, rosterPositions: league?.roster_positions, projectedPpg,
         })
         : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues,
-        participationByWeek, league?.roster_positions, projectedPpg]);
+        participationByWeek, leftEarlyByWeek, league?.roster_positions, projectedPpg]);
 
     const [prevSeasonRosters, setPrevSeasonRosters] = useState(null);
     useEffect(() => {
@@ -150,6 +150,7 @@ const MyTeamPage = () => {
                 seasonMatchups={seasonMatchups}
                 injuriesByWeek={injuriesByWeek}
                 participationByWeek={participationByWeek}
+                leftEarlyByWeek={leftEarlyByWeek}
                 updated={injuriesUpdated}
                 unavailable={injuriesUnavailable}
             />

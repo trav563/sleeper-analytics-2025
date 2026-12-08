@@ -116,7 +116,11 @@ const PRIOR_GAMES = 3;
  *
  * Unavailable weeks must be excluded BEFORE averaging, or the zeros they
  * contribute drag the average down and understate every later loss. Weeks he
- * never took the field in are excluded for the same reason (see injuryLog.js).
+ * never took the field in are excluded for the same reason, and so are weeks he
+ * left it early: one snap and a zero is not a game he played (see injuryLog.js).
+ * This is a per-GAME average, so it is taken over whole games at both tails —
+ * an efficient short outing is dropped as well, which keeps the choice of what
+ * to drop independent of the score it produced.
  *
  * The projection leads a one-game sample, splits a six-game one and barely
  * moves a full season's. Its own error, about 2 points a game, is left out of
@@ -188,14 +192,21 @@ function seasonAverages(weeks, mine, played, players, season) {
     return averages;
 }
 
-function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues, participationByWeek, slots, projectedPpg }) {
+function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues, participationByWeek, leftEarlyByWeek, slots, projectedPpg }) {
     const { weeks, rows, byesKnown } = buildInjuryLog({
-        seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek,
+        seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek, leftEarlyByWeek,
     });
     const summary = {
         rosterId: Number(rosterId), weeks, byesKnown,
-        playersAffected: rows.length,
+        // Counted after pass one, not as rows.length. Rows now open on any
+        // evidence of unavailability rather than on the report naming a player,
+        // which is right for the model and useless as a headline: it made this
+        // 32 of a 33-man roster, every taxi player who missed a week included.
+        // A man who has never been in the lineup was not a loss the manager
+        // felt, so the count is of those who were, which is still exact.
+        playersAffected: 0,
         outWeeks: 0, sidelinedWeeks: 0, designatedWeeks: 0, starterWeeksLost: 0, producedWhileDesignated: 0,
+        leftEarlyWeeks: 0, leftEarlyStarts: 0,
         productionLost: 0, valueWeightedOutWeeks: 0, losses: 0, unestimatedOutWeeks: 0,
         players: [], closeLosses: [], expectedWinsLost: 0, baselinesSkipped: 0,
     };
@@ -213,9 +224,10 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
     }
 
     const seasonAverage = seasonAverages(weeks, mine, played, players, season);
+    const everStarted = new Set(weeks.flatMap(week => (mine[week]?.starters || []).filter(pid => pid && pid !== '0')));
 
     // Pass one: each player's own numbers, and who was absent in which week.
-    const absentByWeek = {};
+    const absentByWeek = {}, partialByWeek = {};
     for (const row of rows) {
         const spread = expectationFor(row, played, byesKnown, projectedPpg?.[row.pid]);
         const entry = {
@@ -250,23 +262,51 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
                     absentByWeek[week].push({ pid: row.pid, position: row.position, started: cell.started, spread });
                 }
             }
+            // Took the field and left it: not an absence, but not a healthy
+            // game either. expectationFor already keeps it out of the average,
+            // which stops a one-snap zero being banked as a full game.
+            if (cell.cell === CELL.LEFT_EARLY) {
+                summary.leftEarlyWeeks++;
+                if (cell.started) summary.leftEarlyStarts++;
+                if (cell.started && mine[week] && played[week] && spread && Number.isFinite(cell.points)) {
+                    partialByWeek[week] = partialByWeek[week] || [];
+                    partialByWeek[week].push({ pid: row.pid, spread, got: cell.points });
+                }
+            }
             if (cell.designation) summary.designatedWeeks++;
         }
         summary.producedWhileDesignated += row.producedWhileDesignated;
+        const missedAny = Object.values(row.weeks).some(cell => !cell.onBye
+            && (cell.designation === 'Out' || cell.cell === CELL.NO_GAME || cell.cell === CELL.LEFT_EARLY));
+        if (missedAny && everStarted.has(row.pid)) summary.playersAffected++;
         summary.players.push(entry);
     }
 
     // Pass two: week by week, so two absences at one position cannot both be
     // charged against the same lineup slot.
     const lostByPlayer = {}, swingByWeek = {};
-    for (const [week, absentees] of Object.entries(absentByWeek)) {
+    for (const week of new Set([...Object.keys(absentByWeek), ...Object.keys(partialByWeek)])) {
         let gain = 0, variance = 0;
-        for (const player of displace(mine[week], players, absentees, seasonAverage, slots)) {
+        for (const player of displace(mine[week], players, absentByWeek[week] || [], seasonAverage, slots)) {
             lostByPlayer[player.pid] = (lostByPlayer[player.pid] || 0) + Math.max(0, player.spread.mean - player.got);
             // No floor at zero here, unlike production lost. The swap is the one
             // a manager would have made before kickoff, so a healthy player who
             // lands BELOW the man he displaced really would have cost points.
             gain += player.spread.mean - player.got;
+            variance += player.spread.sd ** 2;
+        }
+        // A man who left the game early displaced nobody: he was in the lineup
+        // and his manager kept the fraction of a game he managed. The shortfall
+        // is against his own healthy figure, and it IS floored at zero here,
+        // unlike the swap above. There was no decision to second-guess, so a
+        // short outing that still beat his average cost nothing — and claiming
+        // a healthy week would have gone worse would pay the roster for a
+        // benching, which is what an efficient few snaps looks like from here.
+        for (const player of partialByWeek[week] || []) {
+            const short = Math.max(0, player.spread.mean - player.got);
+            if (!short) continue;
+            lostByPlayer[player.pid] = (lostByPlayer[player.pid] || 0) + short;
+            gain += short;
             variance += player.spread.sd ** 2;
         }
         swingByWeek[week] = { gain, sd: Math.sqrt(variance) };
@@ -317,14 +357,14 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
  */
 export function summarizeInjuryImpact({
     seasonMatchups, injuriesByWeek, rosters, players, season, marketValues, participationByWeek,
-    rosterPositions, projectedPpg,
+    leftEarlyByWeek, rosterPositions, projectedPpg,
 }) {
     const slots = scoringSlots(rosterPositions);
     const byRoster = {};
     for (const roster of rosters || []) {
         byRoster[roster.roster_id] = rosterSummary({
             rosterId: roster.roster_id, seasonMatchups, injuriesByWeek, players, season, marketValues,
-            participationByWeek, slots: slots.length ? slots : null, projectedPpg,
+            participationByWeek, leftEarlyByWeek, slots: slots.length ? slots : null, projectedPpg,
         });
     }
     // Ranking by raw out-weeks treats a league-winning RB and a bench tight end

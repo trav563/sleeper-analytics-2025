@@ -185,3 +185,72 @@ describe('designationWeeks', () => {
         expect(designationWeeks(null, 'Out')).toEqual([]);
     });
 });
+
+// Asking the report who was hurt made three groups invisible, and the row gate
+// was the worst of them: it refused a row to anyone the report never named, so
+// a back hurt mid-game and then placed on injured reserve could miss ten
+// straight weeks and never reach the log at all.
+describe('who gets a row at all', () => {
+    const WEEKS = [1, 2, 3, 4];
+    const played = (weeks, pids) => Object.fromEntries(weeks.map(w => [w, new Set(pids)]));
+    // Scoring is proof of participation in its own right, so a player meant to
+    // be absent has to be scoreless as well as missing from the week's list.
+    const over = scores => Object.fromEntries(WEEKS
+        .map(w => [w, week(['star', 'healthy'], { starters: ['star'], points: { star: scores[w - 1], healthy: 10 } })]));
+    const matchups = over([12, 12, 0, 0]);
+
+    it('logs a player who played and then stopped, though the report never named him', () => {
+        const { rows } = run({
+            seasonMatchups: matchups,
+            injuriesByWeek: {},
+            // On the field for weeks 1-2, gone for 3-4, never on the report.
+            participationByWeek: { 1: new Set(['star', 'healthy']), 2: new Set(['star', 'healthy']),
+                3: new Set(['healthy']), 4: new Set(['healthy']) },
+        });
+        expect(rows.map(r => r.pid)).toEqual(['star']);
+        expect(rows[0].weeks[3]).toMatchObject({ cell: CELL.NO_GAME });
+        expect(rows[0].weeks[4]).toMatchObject({ cell: CELL.NO_GAME });
+    });
+
+    it('refuses a row to a player who never appeared at all', () => {
+        // Indistinguishable from a taxi stash or a man off an NFL roster.
+        // Counting him would hand every bench a full season of absences.
+        const { rows } = run({
+            seasonMatchups: over([0, 0, 0, 0]),
+            injuriesByWeek: {},
+            participationByWeek: played(WEEKS, ['healthy']),
+        });
+        expect(rows).toEqual([]);
+    });
+
+    it('logs a player seen leaving a game early, though the report never named him', () => {
+        const { rows } = run({
+            seasonMatchups: over([12, 1, 12, 12]),
+            injuriesByWeek: {},
+            participationByWeek: played(WEEKS, ['star', 'healthy']),
+            leftEarlyByWeek: { 2: new Set(['star']) },
+        });
+        expect(rows.map(r => r.pid)).toEqual(['star']);
+        expect(rows[0].weeks[2]).toMatchObject({ cell: CELL.LEFT_EARLY, started: true });
+        expect(rows[0].weeks[1]).toMatchObject({ cell: CELL.CLEAR });
+    });
+
+    it('lets a designation outrank leaving early, since the report already explains the week', () => {
+        const { rows } = run({
+            seasonMatchups: { 1: week(['star'], { starters: ['star'], points: { star: 0 } }) },
+            injuriesByWeek: { 1: { '00-0001': entry({ status: 'Questionable' }) } },
+            participationByWeek: { 1: new Set(['star']) },
+            leftEarlyByWeek: { 1: new Set(['star']) },
+        });
+        expect(rows[0].weeks[1]).toMatchObject({ cell: CELL.QUESTIONABLE, leftEarly: true });
+    });
+
+    it('does not mistake a week with no participation data for a week he sat out', () => {
+        const { rows } = run({
+            seasonMatchups: matchups,
+            injuriesByWeek: { 1: { '00-0001': entry() } },
+            participationByWeek: { 1: new Set(['star', 'healthy']) },
+        });
+        expect(rows[0].weeks[3]).toMatchObject({ cell: CELL.CLEAR, appeared: null });
+    });
+});

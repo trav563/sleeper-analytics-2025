@@ -13,6 +13,9 @@
 //     there carry no designation at all. api/participation.js supplies who
 //     actually appeared in a game, which is the only way to tell those weeks
 //     from healthy ones.
+//   - A player hurt during a game is not on that week's report either: he was
+//     fit at kickoff. api/participation.js also supplies who left the field
+//     early, by their own usual share of their team's offensive snaps.
 import { getByeTeams } from './nflData.js';
 
 /** A week's cell for one player. Order matters: the first match wins. */
@@ -24,6 +27,7 @@ export const CELL = {
     PRODUCED: 'produced',          // designated, but scored — so they played
     BYE: 'bye',
     NO_GAME: 'no-game',            // nothing reported, but never took the field
+    LEFT_EARLY: 'left-early',      // took the field, then a fraction of his usual snaps
     CLEAR: 'clear',                // the report listed nothing. Not proof of health.
 };
 const DESIGNATION_CELL = { Out: CELL.OUT, Doubtful: CELL.DOUBTFUL, Questionable: CELL.QUESTIONABLE };
@@ -51,11 +55,12 @@ function lookup(entries, index, player) {
 
 /**
  * @returns {{ weeks: number[], rows: Array, byesKnown: boolean }} rows carry one
- *   entry per player who was designated at least once while on this roster,
+ *   entry per player who was designated at least once while on this roster or
+ *   seen leaving a game early,
  *   worst weeks first. byesKnown is false when this season's bye weeks are not
  *   in byeWeeks.json, which makes a bye indistinguishable from a scoreless week.
  */
-export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek }) {
+export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season, participationByWeek, leftEarlyByWeek }) {
     const weeks = Object.keys(seasonMatchups || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
     const id = Number(rosterId);
     if (!weeks.length || !id) return { weeks: [], rows: [], byesKnown: false };
@@ -76,6 +81,7 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
         // Absent for a week with no participation data means unknown, not that
         // nobody played: a week still to come must not strike anyone's baseline.
         const appearances = participationByWeek?.[week];
+        const shortened = leftEarlyByWeek?.[week];
         const byeTeams = getByeTeams(season, week);
         const starters = new Set((matchup.starters || []).filter(pid => pid && pid !== '0'));
         const seen = new Map();
@@ -92,21 +98,38 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
                 appeared: appearances ? appearances.has(pid) || points > 0 : null,
                 points: Number.isFinite(points) ? points : null,
                 started: starters.has(pid),
+                leftEarly: shortened ? shortened.has(pid) : false,
                 onBye: byeTeams ? byeTeams.includes(row?.[2] || player?.team) : false,
             });
         }
         return { week, seen };
     }).filter(Boolean);
 
-    const designated = new Set();
+    // Everyone the season touched. Keeping this to the report alone reinstated
+    // the blind spot one level up, and it was the worse half of the bug: a man
+    // hurt during a game and then placed on injured reserve is never listed for
+    // either, so a starting back could miss ten straight weeks and never reach
+    // this list at all. Three signals, any of which opens a row:
+    //   - the report named him;
+    //   - he left a game early (see api/participation.js);
+    //   - he played at some point and then, still on this roster, stopped.
+    // The last needs both halves. "Never appeared" on its own is a stashed
+    // rookie or a man off an NFL roster, not an injury, and counting him would
+    // hand every taxi squad a full season of absences.
+    const appearedOnce = new Set(), missedOnce = new Set(), affected = new Set();
     for (const { seen } of scan) {
-        for (const [pid, fact] of seen) if (fact.designation) designated.add(pid);
+        for (const [pid, fact] of seen) {
+            if (fact.designation || fact.leftEarly) affected.add(pid);
+            if (fact.appeared === true) appearedOnce.add(pid);
+            if (fact.appeared === false) missedOnce.add(pid);
+        }
     }
-    if (!designated.size) return { weeks, rows: [], byesKnown };
+    for (const pid of missedOnce) if (appearedOnce.has(pid)) affected.add(pid);
+    if (!affected.size) return { weeks, rows: [], byesKnown };
 
     const byPlayer = new Map();
     for (const { week, seen } of scan) {
-        for (const pid of designated) {
+        for (const pid of affected) {
             const fact = seen.get(pid);
             const player = players?.[pid];
             const existing = byPlayer.get(pid) || {
@@ -121,7 +144,7 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
             byPlayer.set(pid, existing);
             if (!fact) { existing.weeks[week] = { cell: CELL.OFF_ROSTER }; continue; }
 
-            const { designation, scored, points, started, onBye, appeared, row } = fact;
+            const { designation, scored, points, started, onBye, appeared, leftEarly, row } = fact;
             let cell = CELL.CLEAR;
             if (designation) cell = scored ? CELL.PRODUCED : DESIGNATION_CELL[designation];
             else if (onBye) cell = CELL.BYE;
@@ -129,9 +152,13 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
             // What is left is a week the report said nothing about and the
             // player sat out anyway — injured reserve, almost always.
             else if (appeared === false) cell = CELL.NO_GAME;
+            // He did take the field, so this is not an absence — but a fraction
+            // of his usual snaps is not a healthy game either, and the score it
+            // produced is no sample of what he does over a full one.
+            else if (leftEarly) cell = CELL.LEFT_EARLY;
 
             existing.weeks[week] = {
-                cell, designation, onBye, appeared,
+                cell, designation, onBye, appeared, leftEarly,
                 injury: row?.[4] || '', practice: row?.[5] || '',
                 started, points,
             };
@@ -177,5 +204,13 @@ export function formatWeekRanges(weeks) {
 export function designationWeeks(row, designation) {
     return Object.entries(row?.weeks || {})
         .filter(([, cell]) => cell.designation === designation)
+        .map(([week]) => Number(week));
+}
+
+/** The weeks a row sits in one cell state, for the states the report cannot
+ * name: a spell on injured reserve, or a game the player left early. */
+export function cellWeeks(row, state) {
+    return Object.entries(row?.weeks || {})
+        .filter(([, cell]) => cell.cell === state)
         .map(([week]) => Number(week));
 }
