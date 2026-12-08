@@ -62,8 +62,11 @@ export function InjuryMethodologyButton({ className = '' }) {
                             league or positional average, which would invent production they never had. Bye weeks are left
                             out of that average and are never counted as weeks lost: the player would not have played
                             anyway, and averaging the non-game in would drag the baseline down and understate every later
-                            loss. For each week they were ruled Out, we subtract what the lineup actually got from the
-                            weakest starter at their position. A baseline needs at least {MIN_BASELINE_GAMES} healthy games;
+                            loss. For each week they were ruled Out, we subtract what the slot actually returned: the real
+                            score of the starter at their position with the lowest season average &mdash; the one a
+                            manager would have sat for them. Picking that starter by whoever happened to score least
+                            that week would give the comparison perfect hindsight and overstate every loss.
+                            A baseline needs at least {MIN_BASELINE_GAMES} healthy games;
                             below that the player is still listed, but contributes nothing to any total, because a smaller
                             sample carries an error bar wider than the number it would produce.
                         </Detail>
@@ -71,9 +74,9 @@ export function InjuryMethodologyButton({ className = '' }) {
                         <Term>Losses injuries may explain</Term>
                         <Detail>
                             For each defeat we compare the margin against what that week&rsquo;s absences cost: the absent
-                            player&rsquo;s own average, minus what the lineup actually got from the weakest starter at his
-                            position. Where the cost is larger than the margin, the game is listed with both numbers so you
-                            can judge it yourself.
+                            player&rsquo;s own average, minus the real score of the starter at his position with the
+                            lowest season average. Where the cost is larger than the margin, the game is listed with both
+                            numbers so you can judge it yourself.
                             <br /><br />
                             Two tiers, and the difference matters. A game counted <strong className="text-text">on a full
                             baseline</strong> uses the {MIN_BASELINE_GAMES}-game minimum that every points total on this page

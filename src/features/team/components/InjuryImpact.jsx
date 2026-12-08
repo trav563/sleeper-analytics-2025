@@ -61,7 +61,7 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
                             {!byesKnown
                                 ? 'This season’s bye weeks aren’t known yet, so a bye cannot be told apart from a scoreless game and no honest baseline can be drawn.'
                                 : productionLost
-                                    ? 'Versus each player’s own healthy average, less what their replacement scored. Byes and designated weeks are left out of that average.'
+                                    ? 'Versus each player’s own healthy average, less what the starter they would have replaced actually scored. Byes and designated weeks are left out of that average.'
                                     : 'No player had enough healthy games for an honest baseline.'}
                             {byesKnown && baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} excluded for too small a sample.` : ''}
                         </p>

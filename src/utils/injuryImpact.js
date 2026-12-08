@@ -43,15 +43,48 @@ function baselineFor(row, played, byesKnown, minGames = MIN_BASELINE_GAMES) {
     return { ppg: mean(samples), games: samples.length };
 }
 
-/** What the lineup actually got in place of an absent player: the weakest
- * starter at his position that week. Modelled, not observed — there is no
- * record of which slot a manager would have given him. */
-function replacementPoints(matchup, players, position) {
-    const scores = (matchup.starters || [])
+/** What the lineup actually got in place of an absent player: the score of the
+ * starter at his position the manager would have sat for him. Modelled, not
+ * observed — there is no record of which slot a manager would have given him.
+ *
+ * Which starter gets displaced is decided on season average, NOT on that week's
+ * lowest actual score. Picking by outcome gives the counterfactual perfect
+ * hindsight — it benches whoever happened to bust, which no manager could have
+ * known on Thursday — and inflates every gap it produces. The score returned is
+ * still the real one that starter put up; only the choice of whom to displace
+ * is modelled. */
+function replacementPoints(matchup, players, position, seasonAverage) {
+    const candidates = (matchup.starters || [])
         .filter(pid => pid && pid !== '0' && players?.[pid]?.position === position)
-        .map(pid => matchup.players_points?.[pid])
-        .filter(Number.isFinite);
-    return scores.length ? Math.min(...scores) : 0;
+        .map(pid => ({ pid, points: matchup.players_points?.[pid] }))
+        .filter(candidate => Number.isFinite(candidate.points));
+    if (!candidates.length) return 0;
+    // A player with no games on this roster yet has no average, so his own
+    // score is the only thing there is to rank him by.
+    const rank = candidate => seasonAverage[candidate.pid] ?? candidate.points;
+    return candidates.reduce((low, candidate) => (rank(candidate) < rank(low) ? candidate : low)).points;
+}
+
+/** Each player's points per game while on this roster, the stand-in for what a
+ * manager expected of him. Every week counts, injury zeros included: a player
+ * who keeps missing games is one a manager sits sooner, which is the judgement
+ * being approximated here. */
+function seasonAverages(weeks, mine, played) {
+    const totals = {};
+    for (const week of weeks) {
+        const matchup = mine[week];
+        if (!matchup || !played[week]) continue;
+        for (const pid of matchup.players || []) {
+            const points = matchup.players_points?.[pid];
+            if (!Number.isFinite(points)) continue;
+            totals[pid] = totals[pid] || { sum: 0, games: 0 };
+            totals[pid].sum += points;
+            totals[pid].games++;
+        }
+    }
+    const averages = {};
+    for (const [pid, total] of Object.entries(totals)) averages[pid] = total.sum / total.games;
+    return averages;
 }
 
 function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues }) {
@@ -75,6 +108,8 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
         const opponent = all.find(x => x.roster_id !== Number(rosterId) && x.matchup_id != null && x.matchup_id === m.matchup_id);
         if (opponent) opponentPoints[week] = opponent.points;
     }
+
+    const seasonAverage = seasonAverages(weeks, mine, played);
 
     // Two baselines per player. The strict one needs a full sample and drives
     // every points total on screen. The thin one needs a single healthy game
@@ -100,9 +135,12 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
                 if (Number.isFinite(value)) summary.valueWeightedOutWeeks += value;
                 if (thin == null) summary.unestimatedOutWeeks++;
                 if (mine[week] && played[week]) {
-                    // Started-while-out resolves naturally: he is the weakest
-                    // starter at his position, so the slot returned his own score.
-                    const got = replacementPoints(mine[week], players, row.position);
+                    // Started while out: no counterfactual to model, the slot
+                    // he occupied returned his own score and that is observed.
+                    const own = mine[week].players_points?.[row.pid];
+                    const got = cell.started
+                        ? (Number.isFinite(own) ? own : 0)
+                        : replacementPoints(mine[week], players, row.position, seasonAverage);
                     if (ppg != null) {
                         const gap = Math.max(0, ppg - got);
                         lost += gap;

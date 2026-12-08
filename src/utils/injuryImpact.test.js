@@ -9,6 +9,8 @@ const players = {
     star: { full_name: 'Star Back', position: 'RB', team: 'BAL', gsis_id: '00-0001' },
     sub: { full_name: 'Bench Back', position: 'RB', team: 'NYJ', gsis_id: '00-0002' },
     qb: { full_name: 'Fine Passer', position: 'QB', team: 'BUF', gsis_id: '00-0003' },
+    sub2: { full_name: 'Other Back', position: 'RB', team: 'NYJ', gsis_id: '00-0004' },
+    newbie: { full_name: 'New Back', position: 'RB', team: 'NYJ', gsis_id: '00-0005' },
 };
 const OUT = ['Star Back', 'RB', 'BAL', 'Out', 'Knee', 'Did Not Participate In Practice'];
 const rosters = [{ roster_id: 1 }, { roster_id: 2 }];
@@ -18,7 +20,7 @@ function world(script, { marketValues } = {}) {
     const seasonMatchups = {}, injuriesByWeek = {};
     for (const [week, spec] of Object.entries(script)) {
         seasonMatchups[week] = [
-            { roster_id: 1, matchup_id: 1, points: spec.points ?? 100, starters: spec.starters ?? ['star'], players: ['star', 'sub', 'qb'], players_points: spec.playerPoints ?? {} },
+            { roster_id: 1, matchup_id: 1, points: spec.points ?? 100, starters: spec.starters ?? ['star'], players: ['star', 'sub', 'qb', 'sub2', 'newbie'], players_points: spec.playerPoints ?? {} },
             { roster_id: 2, matchup_id: 1, points: spec.opp ?? 90, starters: ['qb'], players: ['qb'], players_points: { qb: spec.opp ?? 90 } },
         ];
         if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT };
@@ -86,6 +88,49 @@ describe('production lost', () => {
         const lastWeek = Math.max(...Object.keys(script).map(Number));
         script[lastWeek].points = 0; script[lastWeek].opp = 0;
         expect(world(script).byRoster[1].productionLost).toBe(0);
+    });
+});
+
+describe('which starter the absent player displaces', () => {
+    /** Six healthy weeks with two other backs starting all along, then one out
+     * week. `sub` is the weaker back all season; `sub2` is the better one. */
+    const twoBacks = ({ outWeekPoints, starters = ['sub', 'sub2'], subHealthy = 3 }) => {
+        const script = {};
+        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+            script[week] = { playerPoints: { star: 20, sub: subHealthy, sub2: 15 }, starters: ['star', 'sub', 'sub2'] };
+        }
+        script[MIN_BASELINE_GAMES + 1] = { designated: true, starters, playerPoints: { star: 0, ...outWeekPoints } };
+        return script;
+    };
+
+    it('displaces the starter with the lowest season average, not the week\u2019s lowest score', () => {
+        // Hindsight would bench sub2 for busting at 2 and charge 20 - 2 = 18.
+        // Nobody could have known that: sub is the weaker back on the season.
+        const { byRoster } = world(twoBacks({ outWeekPoints: { sub: 18, sub2: 2 } }));
+        expect(byRoster[1].productionLost).toBe(2); // 20 baseline - sub's 18
+    });
+
+    it('still charges the full gap when the weaker starter is also the one who busted', () => {
+        const { byRoster } = world(twoBacks({ outWeekPoints: { sub: 2, sub2: 18 } }));
+        expect(byRoster[1].productionLost).toBe(18);
+    });
+
+    it('ranks a starter with no history on this roster by his own score', () => {
+        // The reliable back posted a zero; the unproven newcomer is the one a
+        // manager would have sat, so the slot is credited with his 2, not the 0.
+        const { byRoster } = world(twoBacks({
+            subHealthy: 15, outWeekPoints: { sub: 0, newbie: 2 }, starters: ['sub', 'newbie'],
+        }));
+        expect(byRoster[1].productionLost).toBe(18); // 20 baseline - the newcomer's 2
+    });
+
+    it('uses the out player\u2019s own score, not another starter\u2019s, when he was started anyway', () => {
+        // Ruled Out, activated late, scored 5. Nobody was displaced, so the
+        // gap is against his own 5 rather than the weakest other starter's 3.
+        const { byRoster } = world(twoBacks({
+            outWeekPoints: { star: 5, sub: 3, sub2: 25 }, starters: ['star', 'sub', 'sub2'],
+        }));
+        expect(byRoster[1]).toMatchObject({ starterWeeksLost: 1, productionLost: 15 });
     });
 });
 
