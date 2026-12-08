@@ -1,6 +1,6 @@
 import { useLeagueView } from '../hooks/useLeagueView';
 import { useMarketValues } from '../features/tools/hooks/useMarketValues';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useOutletContext, useParams, useSearchParams, Link } from 'react-router-dom';
 
 import RosterDetail from '../features/league/components/RosterDetail';
@@ -9,11 +9,13 @@ import RosterConstruction from '../features/team/components/RosterConstruction';
 import AssetLedger from '../features/team/components/AssetLedger';
 import SeasonOutlook from '../features/team/components/SeasonOutlook';
 import SeasonInjuryLog from '../features/team/components/SeasonInjuryLog';
+import InjuryImpact from '../features/team/components/InjuryImpact';
 import { useSeasonMatchups } from '../features/analytics/hooks/useSeasonMatchups';
 import { usePowerRankings } from '../features/analytics/hooks/usePowerRankings';
 import { usePlayoffOdds } from '../features/dashboard/hooks/usePlayoffOdds';
 import { useWeekProjections } from '../features/league/hooks/useWeekProjections';
 import { useSeasonInjuries } from '../features/team/hooks/useSeasonInjuries';
+import { summarizeInjuryImpact } from '../utils/injuryImpact';
 
 import { fetchLeagueRosters } from '../utils/sleeper';
 
@@ -50,6 +52,9 @@ const MyTeamPage = () => {
     const { injuriesByWeek, updated: injuriesUpdated, unavailable: injuriesUnavailable } = useSeasonInjuries(league?.season);
 
     const { data: marketValues, snapshot: marketSnapshot } = useMarketValues(league, rosters?.length);
+    const injuryImpact = useMemo(() => (injuriesByWeek && rosters?.length
+        ? summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: league?.season, marketValues })
+        : null), [injuriesByWeek, rosters, seasonMatchups, players, league?.season, marketValues]);
 
     const [prevSeasonRosters, setPrevSeasonRosters] = useState(null);
     useEffect(() => {
@@ -116,6 +121,12 @@ const MyTeamPage = () => {
                 ranked={ranked}
                 fullSchedule={fullSchedule}
                 currentWeek={currentWeek}
+            />
+
+            <InjuryImpact
+                summary={injuryImpact?.byRoster?.[roster?.roster_id]}
+                teamCount={rosters?.length}
+                medianOutWeeks={injuryImpact?.medianOutWeeks}
             />
 
             <SeasonInjuryLog

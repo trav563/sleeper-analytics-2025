@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { SectionCard } from '../../../components/ui/SectionCard';
 import { PlayerHeadshot } from '../../../components/ui/PlayerHeadshot';
 import { buildInjuryLog, formatWeekRanges, designationWeeks, CELL } from '../../../utils/injuryLog';
+import { InjuryMethodologyButton } from './InjuryMethodology';
 
 // A cell has to say "we don't know" as clearly as it says "out", or a season
 // with no recorded report reads as a season of perfect health.
@@ -68,7 +69,7 @@ const SeasonInjuryLog = ({ league, roster, players, seasonMatchups, injuriesByWe
         : null;
 
     return (
-        <SectionCard eyebrow="Availability" title="Season injury log">
+        <SectionCard eyebrow="Availability" title="Season injury log" action={<InjuryMethodologyButton />}>
             <p className="font-mono text-2xs text-text-mute uppercase tracking-wider -mt-2 mb-3">
                 Official NFL injury report via nflverse{asOf ? ` · updated ${asOf}` : ''} · weeks 1–{weeks[weeks.length - 1]}
             </p>

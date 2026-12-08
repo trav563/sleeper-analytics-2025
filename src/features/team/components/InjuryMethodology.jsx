@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import { Info, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../components/ui/Dialog';
+import { MIN_BASELINE_GAMES } from '../../../utils/injuryImpact';
+
+const Term = ({ children }) => <dt className="text-sm font-semibold text-text mt-3">{children}</dt>;
+const Detail = ({ children }) => <dd className="text-sm text-text-dim mt-1">{children}</dd>;
+
+/** Every injury section opens this. The numbers mix exact counts with
+ * modelled estimates, and a reader who cannot tell them apart will over-trust
+ * the estimates — so the explanation ships with the numbers, not beside them. */
+export function InjuryMethodologyButton({ className = '' }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label="How injury impact is calculated"
+                className={`inline-flex items-center gap-1.5 min-h-11 px-2 -mr-2 font-mono text-2xs uppercase tracking-wider text-text-mute hover:text-signal ${className}`}
+            >
+                <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                How this works
+            </button>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="max-w-xl bg-bg-1 border border-line">
+                    <DialogHeader className="flex-row items-start justify-between gap-4 pb-2">
+                        <div>
+                            <div className="text-2xs font-bold tracking-wider uppercase text-text-mute">Methodology</div>
+                            <DialogTitle className="font-display text-md text-text mt-1">How injury impact is calculated</DialogTitle>
+                        </div>
+                        <button type="button" onClick={() => setOpen(false)} aria-label="Close"
+                            className="shrink-0 inline-flex items-center justify-center h-11 w-11 -mt-2 -mr-2 text-text-mute hover:text-text">
+                            <X className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                    </DialogHeader>
+
+                    <dl className="px-6 pb-6">
+                        <Term>Where the data comes from</Term>
+                        <Detail>
+                            The official NFL weekly injury report, published as an open dataset by{' '}
+                            <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noreferrer noopener" className="text-signal underline">nflverse</a>.
+                            Sleeper only exposes a player&rsquo;s status right now, with no week attached, so the season history
+                            could not be rebuilt from it. Each section header shows when the report was last updated.
+                        </Detail>
+
+                        <Term>These numbers are exact</Term>
+                        <Detail>
+                            Weeks out, weeks listed, players affected, and times a player was started while ruled out.
+                            They are counts of what the report and the box scores actually say.
+                        </Detail>
+
+                        <Term>These numbers are estimates</Term>
+                        <Detail>
+                            Production lost, value-weighted burden, and games injuries may have swung. Each is modelled,
+                            and each is labelled as an estimate wherever it appears.
+                        </Detail>
+
+                        <Term>Production lost</Term>
+                        <Detail>
+                            A player&rsquo;s baseline is their own average score in weeks the report did not list them &mdash; not a
+                            league or positional average, which would invent production they never had. For each week they
+                            were ruled Out, we subtract what the lineup actually got from the weakest starter at their
+                            position. A baseline needs at least {MIN_BASELINE_GAMES} healthy games; below that the player is
+                            still listed, but contributes nothing to any total, because a smaller sample carries an error bar
+                            wider than the number it would produce.
+                        </Detail>
+
+                        <Term>Games injuries may have swung</Term>
+                        <Detail>
+                            Losses where the production lost that week was larger than the margin of defeat. Both figures
+                            swing week to week, so treat this as indicative rather than a count of games you would have won.
+                        </Detail>
+
+                        <Term>Value-weighted burden</Term>
+                        <Detail>
+                            Weeks out weighted by each player&rsquo;s current market value, so losing a first-rounder outweighs
+                            losing a bench player. Because the value is today&rsquo;s, an injured player is already marked down &mdash;
+                            which means this <em>understates</em> what an early-season injury cost at the time.
+                        </Detail>
+
+                        <Term>Reading the week strip</Term>
+                        <Detail>
+                            One cell per week. <strong className="text-text">Not on the report</strong> means the official report
+                            listed nothing that week &mdash; that is not the same as proven healthy. A player is left blank for weeks
+                            they were not on this roster, so an injury before you acquired them is never counted against you.
+                            Byes are marked separately, since a missing score there is a schedule gap, not an injury.
+                        </Detail>
+
+                        <Term>Known limits</Term>
+                        <Detail>
+                            About 96% of fantasy-relevant players on the report match to a Sleeper player; one that cannot be
+                            matched is left out rather than guessed. The current week only appears once the league publishes
+                            its report, usually Wednesday to Friday &mdash; until then the live status on the dashboard is the
+                            better source.
+                        </Detail>
+                    </dl>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+export default InjuryMethodologyButton;

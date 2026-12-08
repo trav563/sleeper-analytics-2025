@@ -1,0 +1,91 @@
+import { SectionCard } from '../../../components/ui/SectionCard';
+import { StatCell } from '../../../components/ui/StatCell';
+import { formatWeekRanges } from '../../../utils/injuryLog';
+import { InjuryMethodologyButton } from './InjuryMethodology';
+
+const ordinal = n => {
+    const suffix = (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+    return `${n}${suffix}`;
+};
+
+/** Exact counts above, modelled estimates below and visibly separated, so the
+ * two never read as the same kind of number. */
+const InjuryImpact = ({ summary, teamCount, medianOutWeeks }) => {
+    if (!summary || !summary.playersAffected) return null;
+
+    const { outWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
+        productionLost, gamesSwung, rank, baselinesSkipped, players } = summary;
+    const worstHit = [...players]
+        .filter(p => p.productionLost)
+        .sort((a, b) => b.productionLost - a.productionLost)
+        .slice(0, 3);
+    const relative = medianOutWeeks > 0 ? outWeeks / medianOutWeeks : null;
+
+    return (
+        <SectionCard
+            eyebrow="Availability"
+            title="What injuries cost this team"
+            action={<InjuryMethodologyButton />}
+        >
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <StatCell label="Weeks out" value={outWeeks} tone={outWeeks ? 'signal' : 'default'} />
+                <StatCell label="Players hit" value={playersAffected} />
+                <StatCell label="Started anyway" value={starterWeeksLost} />
+                <StatCell label="Played hurt" value={producedWhileDesignated} />
+            </div>
+            <p className="font-mono text-2xs text-text-mute uppercase tracking-wider mt-2">
+                Exact counts from the official report
+                {rank && teamCount ? ` · ${ordinal(rank)} most affected of ${teamCount}` : ''}
+                {relative ? ` · ${relative.toFixed(1)}× the league median` : ''}
+            </p>
+
+            <div className="mt-4 pt-4 border-t border-line">
+                <p className="font-mono text-2xs text-text-mute uppercase tracking-wider mb-2">Estimated · see how this works</p>
+                <div className="grid sm:grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-bg-2 border border-line px-4 py-3">
+                        <div className="text-2xs text-text-mute font-bold tracking-wider uppercase">Production lost</div>
+                        <div className="tnum font-display font-extrabold text-[32px] leading-none mt-1 text-text">
+                            {productionLost ? `${productionLost.toFixed(1)}` : '—'}
+                            {productionLost ? <span className="text-sm font-semibold text-text-dim ml-1">pts</span> : null}
+                        </div>
+                        <p className="text-2xs text-text-dim mt-1.5">
+                            {productionLost
+                                ? 'Versus each player’s own healthy average, less what their replacement scored.'
+                                : 'No player had enough healthy games for an honest baseline.'}
+                            {baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} excluded for too small a sample.` : ''}
+                        </p>
+                    </div>
+                    <div className="rounded-lg bg-bg-2 border border-line px-4 py-3">
+                        <div className="text-2xs text-text-mute font-bold tracking-wider uppercase">Games it may have swung</div>
+                        <div className="tnum font-display font-extrabold text-[32px] leading-none mt-1 text-text">
+                            {gamesSwung.length || '—'}
+                        </div>
+                        <p className="text-2xs text-text-dim mt-1.5">
+                            {gamesSwung.length
+                                ? <>Lost {formatWeekRanges(gamesSwung.map(g => g.week))} by less than the absences plausibly cost. Indicative, not a count of games you would have won.</>
+                                : 'No loss was closer than what the absences plausibly cost.'}
+                        </p>
+                    </div>
+                </div>
+
+                {worstHit.length ? (
+                    <ul className="mt-2 space-y-1">
+                        {worstHit.map(p => (
+                            <li key={p.pid} className="flex items-baseline justify-between gap-3 text-sm">
+                                <span className="text-text-dim truncate">
+                                    {p.name}
+                                    <span className="font-mono text-2xs text-text-mute uppercase tracking-wider ml-2">
+                                        {p.baseline} ppg over {p.baselineGames} healthy
+                                    </span>
+                                </span>
+                                <span className="tnum font-semibold text-text shrink-0">−{p.productionLost.toFixed(1)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
+            </div>
+        </SectionCard>
+    );
+};
+
+export default InjuryImpact;
