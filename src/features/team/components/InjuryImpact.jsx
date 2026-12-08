@@ -10,7 +10,7 @@ const ordinal = n => {
 
 /** Exact counts above, modelled estimates below and visibly separated, so the
  * two never read as the same kind of number. */
-const InjuryImpact = ({ summary, teamCount, medianOutWeeks }) => {
+const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
     if (!summary || !summary.playersAffected) return null;
 
     const { outWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
@@ -35,9 +35,15 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks }) => {
             </div>
             <p className="font-mono text-2xs text-text-mute uppercase tracking-wider mt-2">
                 Exact counts from the official report
-                {rank && teamCount ? ` · ${ordinal(rank)} most affected of ${teamCount}` : ''}
-                {relative ? ` · ${relative.toFixed(1)}× the league median` : ''}
+                {relative ? ` · ${relative.toFixed(1)}× the league median for weeks out` : ''}
             </p>
+            {/* Kept off the line above: the rank weights each absence by what the
+                player is worth, so it is not one of the exact counts. */}
+            {valuesKnown && rank && teamCount ? (
+                <p className="text-2xs text-text-dim mt-1">
+                    {ordinal(rank)} hardest hit of {teamCount}, weighting every week out by what that player is worth
+                </p>
+            ) : null}
 
             <div className="mt-4 pt-4 border-t border-line">
                 <p className="font-mono text-2xs text-text-mute uppercase tracking-wider mb-2">Estimated · see how this works</p>

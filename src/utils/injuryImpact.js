@@ -19,6 +19,12 @@ import { weekWasPlayed } from './perfectWeeks.js';
 export const MIN_BASELINE_GAMES = 6;
 
 const mean = values => values.reduce((sum, v) => sum + v, 0) / values.length;
+const median = values => {
+    const sorted = [...values].sort((a, b) => a - b);
+    if (!sorted.length) return 0;
+    const mid = sorted.length / 2;
+    return sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
 const round = value => Math.round(value * 10) / 10;
 
 /** A player's own production when the injury report did not list them.
@@ -126,14 +132,24 @@ export function summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters,
             rosterId: roster.roster_id, seasonMatchups, injuriesByWeek, players, season, marketValues,
         });
     }
-    const ranked = Object.values(byRoster)
-        .sort((a, b) => (b.outWeeks - a.outWeeks) || (b.designatedWeeks - a.designatedWeeks) || (a.rosterId - b.rosterId));
+    // Ranking by raw out-weeks treats a league-winning RB and a bench tight end
+    // as the same loss, so it weights each absent week by what that player is
+    // worth. Production lost would be the more direct measure of cost, but its
+    // coverage swings by team -- one roster in this league has a baseline for
+    // only 45% of its out-weeks against 100% for others -- so it would rank
+    // teams by how measurable their injuries were. Market value is known for
+    // 90-100% of every team's, which is what makes it the fairer sort key.
+    const valuesKnown = Object.values(byRoster).some(entry => entry.valueWeightedOutWeeks > 0);
+    const ranked = Object.values(byRoster).sort((a, b) =>
+        (valuesKnown ? b.valueWeightedOutWeeks - a.valueWeightedOutWeeks : 0)
+        || (b.outWeeks - a.outWeeks)
+        || (b.designatedWeeks - a.designatedWeeks)
+        || (a.rosterId - b.rosterId));
     ranked.forEach((entry, i) => { byRoster[entry.rosterId].rank = i + 1; });
 
-    const outWeeks = ranked.map(r => r.outWeeks).sort((a, b) => a - b);
-    const median = outWeeks.length
-        ? (outWeeks.length % 2 ? outWeeks[(outWeeks.length - 1) / 2]
-            : (outWeeks[outWeeks.length / 2 - 1] + outWeeks[outWeeks.length / 2]) / 2)
-        : 0;
-    return { byRoster, ranked, medianOutWeeks: median };
+    return {
+        byRoster, ranked, valuesKnown,
+        medianOutWeeks: median(ranked.map(r => r.outWeeks)),
+        medianValueWeighted: median(ranked.map(r => r.valueWeightedOutWeeks)),
+    };
 }

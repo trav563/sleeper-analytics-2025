@@ -8,16 +8,6 @@ import { summarizeInjuryImpact } from '../../../utils/injuryImpact';
 import { displayTeamName } from '../../../utils/nflData';
 import { Pip } from '../../../components/ui/Pip';
 
-/** Raw FantasyCalc values mean nothing on screen, so quality of the players
- * lost is shown against the league median rather than as a points figure. */
-function qualityIndex(ranked) {
-    const weighted = ranked.map(r => r.valueWeightedOutWeeks).sort((a, b) => a - b);
-    if (!weighted.length) return null;
-    const mid = weighted.length % 2
-        ? weighted[(weighted.length - 1) / 2]
-        : (weighted[weighted.length / 2 - 1] + weighted[weighted.length / 2]) / 2;
-    return mid > 0 ? value => value / mid : null;
-}
 
 const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) => {
     const { seasonMatchups, loading: matchupsLoading } = useSeasonMatchups(leagueId, currentWeek);
@@ -30,7 +20,9 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
 
     const rows = useMemo(() => {
         if (!impact) return [];
-        const quality = qualityIndex(impact.ranked);
+        // Raw FantasyCalc sums mean nothing on screen, so the burden is shown
+        // against the league median: 2.0x is twice the typical team's.
+        const mid = impact.medianValueWeighted;
         return impact.ranked.map(entry => {
             const roster = rosters.find(r => r.roster_id === entry.rosterId);
             const owner = users?.find(u => u.user_id === roster?.owner_id);
@@ -38,7 +30,7 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
                 ...entry,
                 name: displayTeamName(owner),
                 ownerId: owner?.user_id,
-                quality: quality ? quality(entry.valueWeightedOutWeeks) : null,
+                burden: mid > 0 ? entry.valueWeightedOutWeeks / mid : null,
             };
         });
     }, [impact, rosters, users]);
@@ -52,7 +44,7 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
         );
     }
 
-    const worst = rows[0]?.outWeeks || 0;
+    const worst = rows[0]?.burden || 0;
     const stamp = updated ? new Date(updated) : null;
     const asOf = stamp && !Number.isNaN(stamp.valueOf())
         ? stamp.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -61,7 +53,10 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
     return (
         <SectionCard eyebrow="Availability" title="Injury luck across the league" action={<InjuryMethodologyButton />}>
             <p className="font-mono text-2xs text-text-mute uppercase tracking-wider -mt-2 mb-3">
-                Official NFL injury report via nflverse{asOf ? ` · updated ${asOf}` : ''} · ranked by weeks a rostered player was ruled out
+                Official NFL injury report via nflverse{asOf ? ` · updated ${asOf}` : ''}
+                {impact?.valuesKnown
+                    ? ' · ranked by weeks out weighted by what each player is worth'
+                    : ' · market values unavailable, so ranked by weeks out alone'}
             </p>
 
             <ol className="divide-y divide-line">
@@ -74,21 +69,21 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
                             <div className="h-1.5 rounded-full bg-bg-3 mt-1 overflow-hidden">
                                 <div
                                     className="h-full rounded-full bg-bad"
-                                    style={{ width: worst ? `${(row.outWeeks / worst) * 100}%` : 0 }}
+                                    style={{ width: worst ? `${((row.burden ?? 0) / worst) * 100}%` : 0 }}
                                 />
                             </div>
                         </div>
-                        <div className="shrink-0 text-right">
-                            <div className="tnum text-sm font-semibold text-text">{row.outWeeks}</div>
+                        <div className="shrink-0 w-16 text-right">
+                            <div className="tnum text-sm font-semibold text-text">{row.burden ? `${row.burden.toFixed(1)}×` : '—'}</div>
+                            <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">burden</div>
+                        </div>
+                        <div className="shrink-0 w-14 text-right">
+                            <div className="tnum text-sm text-text-dim">{row.outWeeks}</div>
                             <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">wks out</div>
                         </div>
                         <div className="shrink-0 w-14 text-right hidden sm:block">
                             <div className="tnum text-sm text-text-dim">{row.playersAffected}</div>
                             <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">players</div>
-                        </div>
-                        <div className="shrink-0 w-16 text-right hidden md:block">
-                            <div className="tnum text-sm text-text-dim">{row.quality ? `${row.quality.toFixed(1)}×` : '—'}</div>
-                            <div className="font-mono text-2xs text-text-mute uppercase tracking-wider">quality</div>
                         </div>
                         <div className="shrink-0 w-20 text-right hidden lg:block">
                             <div className="tnum text-sm text-text-dim">{row.productionLost ? `−${row.productionLost.toFixed(1)}` : '—'}</div>
@@ -98,8 +93,10 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
                 ))}
             </ol>
             <p className="text-2xs text-text-dim mt-3">
-                Weeks out and players are exact counts. Quality compares the market value of the players each team
-                lost against the league median, and estimated points are modelled — see how this works.
+                Burden weights every week a player was ruled out by what that player is worth, against the league
+                median — so one week without a star outweighs three without a bench player. Weeks out and players
+                are exact counts; estimated points are modelled, and cover less of some rosters than others, which
+                is why they do not set the order. See how this works.
             </p>
         </SectionCard>
     );

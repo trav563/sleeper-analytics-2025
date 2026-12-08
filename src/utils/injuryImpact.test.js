@@ -175,3 +175,48 @@ describe('bye weeks', () => {
         expect(summary.outWeeks).toBeGreaterThan(0);
     });
 });
+
+describe('ranking weights who was lost, not how many weeks', () => {
+    const QB_OUT = ['Fine Passer', 'QB', 'BUF', 'Out', 'Shoulder', 'Did Not Participate In Practice'];
+
+    /** Roster 1 loses a cheap player for 3 weeks; roster 2 loses a star for 1. */
+    const twoRosters = marketValues => {
+        const seasonMatchups = {}, injuriesByWeek = {};
+        for (let week = 1; week <= 3; week++) {
+            seasonMatchups[week] = [
+                { roster_id: 1, matchup_id: 1, points: 100, starters: ['star'], players: ['star'], players_points: { star: 10 } },
+                { roster_id: 2, matchup_id: 1, points: 90, starters: ['qb'], players: ['qb'], players_points: { qb: 9 } },
+            ];
+            injuriesByWeek[week] = week === 1 ? { '00-0001': OUT, '00-0003': QB_OUT } : { '00-0001': OUT };
+        }
+        return summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: '2026', marketValues });
+    };
+
+    it('puts one week without a star above three weeks without a bench player', () => {
+        const { byRoster, ranked } = twoRosters({ star: 100, qb: 9000 });
+        expect(byRoster[1].outWeeks).toBe(3);
+        expect(byRoster[2].outWeeks).toBe(1);
+        // 1 x 9000 beats 3 x 100, which raw week counting would have reversed.
+        expect(ranked[0].rosterId).toBe(2);
+        expect(byRoster[2].rank).toBe(1);
+        expect(byRoster[1].rank).toBe(2);
+    });
+
+    it('still ranks by weeks out when the loss is also the bigger one', () => {
+        const { byRoster } = twoRosters({ star: 9000, qb: 100 });
+        expect(byRoster[1].rank).toBe(1);
+    });
+
+    it('falls back to weeks out when no market value is known', () => {
+        const { byRoster, valuesKnown } = twoRosters(undefined);
+        expect(valuesKnown).toBe(false);
+        expect(byRoster[1].rank).toBe(1);
+        expect(byRoster[2].rank).toBe(2);
+    });
+
+    it('reports the median burden so a team can be read against the league', () => {
+        const { medianValueWeighted } = twoRosters({ star: 100, qb: 9000 });
+        // Two rosters: 300 and 9000.
+        expect(medianValueWeighted).toBe((300 + 9000) / 2);
+    });
+});

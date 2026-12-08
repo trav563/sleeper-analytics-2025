@@ -74,11 +74,22 @@ export function InjuryMethodologyButton({ className = '' }) {
                             swing week to week, so treat this as indicative rather than a count of games you would have won.
                         </Detail>
 
-                        <Term>Value-weighted burden</Term>
+                        <Term>Burden, and why it sets the league order</Term>
                         <Detail>
-                            Weeks out weighted by each player&rsquo;s current market value, so losing a first-rounder outweighs
-                            losing a bench player. Because the value is today&rsquo;s, an injured player is already marked down &mdash;
-                            which means this <em>understates</em> what an early-season injury cost at the time.
+                            Burden is every week a player was ruled out, weighted by what that player is worth, shown against
+                            the league median &mdash; so one week without a star outweighs three without a bench player, and
+                            2.0&times; is twice the typical team&rsquo;s. Counting raw weeks instead would call those the same
+                            injury.
+                            <br /><br />
+                            Points lost would be the more direct measure of cost, but it only exists for players with enough
+                            healthy games, and how much of a roster that covers varies from team to team &mdash; one team can
+                            have a baseline for under half its weeks out while another has every one. Ordering by it would
+                            rank teams partly by how measurable their injuries happened to be, so burden sorts the table and
+                            points lost stays on screen beside it.
+                            <br /><br />
+                            Because the value is today&rsquo;s, an injured player is already marked down &mdash; which means this
+                            <em>understates</em> what an early-season injury cost at the time. If market values cannot be
+                            loaded at all, the table falls back to ranking by weeks out and says so.
                         </Detail>
 
                         <Term>Reading the week strip</Term>
