@@ -13,6 +13,7 @@ const players = {
     newbie: { full_name: 'New Back', position: 'RB', team: 'NYJ', gsis_id: '00-0005' },
 };
 const OUT = ['Star Back', 'RB', 'BAL', 'Out', 'Knee', 'Did Not Participate In Practice'];
+const OUT_SUB = ['Bench Back', 'RB', 'NYJ', 'Out', 'Knee', 'Did Not Participate In Practice'];
 const rosters = [{ roster_id: 1 }, { roster_id: 2 }];
 
 /** `script` maps week -> { starters, points, designated, opp }. */
@@ -23,7 +24,7 @@ function world(script, { marketValues } = {}) {
             { roster_id: 1, matchup_id: 1, points: spec.points ?? 100, starters: spec.starters ?? ['star'], players: ['star', 'sub', 'qb', 'sub2', 'newbie'], players_points: spec.playerPoints ?? {} },
             { roster_id: 2, matchup_id: 1, points: spec.opp ?? 90, starters: ['qb'], players: ['qb'], players_points: { qb: spec.opp ?? 90 } },
         ];
-        if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT };
+        if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT, ...(spec.subOut ? { '00-0002': OUT_SUB } : {}) };
     }
     return summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: '2026', marketValues });
 }
@@ -48,7 +49,7 @@ describe('exact counts', () => {
     });
     it('reports nothing for a roster the report never touched', () => {
         const { byRoster } = world(season({ healthy: 3 }));
-        expect(byRoster[2]).toMatchObject({ playersAffected: 0, outWeeks: 0, productionLost: 0, gamesSwung: [] });
+        expect(byRoster[2]).toMatchObject({ playersAffected: 0, outWeeks: 0, productionLost: 0, expectedWinsLost: 0, closeLosses: [] });
     });
 });
 
@@ -134,60 +135,84 @@ describe('which starter the absent player displaces', () => {
     });
 });
 
-describe('games swung', () => {
-    it('flags a loss by less than the production lost', () => {
-        const { byRoster } = world(season({ outWeeks: [{ points: 95, opp: 100 }], starters: ['star'] }));
-        expect(byRoster[1].gamesSwung).toEqual([{ week: MIN_BASELINE_GAMES + 1, margin: 5, lost: 20 }]);
+describe('expected wins lost', () => {
+    const narrow = (extra = {}) => world(season({ outWeeks: [{ points: 95, opp: 100 }], starters: ['star'], ...extra }));
+
+    it('turns a narrow loss with a big absence into most of a win, never a whole one', () => {
+        const { byRoster } = narrow();
+        expect(byRoster[1].losses).toBe(1);
+        expect(byRoster[1].expectedWinsLost).toBeGreaterThan(0.8);
+        expect(byRoster[1].expectedWinsLost).toBeLessThan(1);
     });
-    it('never fires on a win, however much was lost', () => {
+
+    it('never credits a win, however much was lost', () => {
         const { byRoster } = world(season({ outWeeks: [{ points: 120, opp: 100 }], starters: ['star'] }));
-        expect(byRoster[1].gamesSwung).toEqual([]);
+        expect(byRoster[1]).toMatchObject({ losses: 0, expectedWinsLost: 0, closeLosses: [] });
     });
-    it('does not flag a loss by more than the production lost', () => {
-        const { byRoster } = world(season({ outWeeks: [{ points: 60, opp: 100 }], starters: ['star'] }));
-        expect(byRoster[1].gamesSwung).toEqual([]);
-        expect(byRoster[1].gamesPossiblySwung).toEqual([]);
+
+    it('gives a blowout next to nothing and keeps it off the list', () => {
+        const { byRoster } = world(season({ outWeeks: [{ points: 40, opp: 100 }], starters: ['star'] }));
+        expect(byRoster[1].losses).toBe(1);
+        expect(byRoster[1].expectedWinsLost).toBeLessThan(0.05);
+        expect(byRoster[1].closeLosses).toEqual([]);
     });
-    it('counts every defeat so the swung games have a denominator', () => {
+
+    it('adds the defeats up instead of counting the ones over a line', () => {
+        const one = narrow().byRoster[1].expectedWinsLost;
+        const { byRoster } = world(season({
+            outWeeks: [{ points: 95, opp: 100 }, { points: 95, opp: 100 }], starters: ['star'],
+        }));
+        expect(byRoster[1].losses).toBe(2);
+        expect(byRoster[1].expectedWinsLost).toBeCloseTo(one * 2, 1);
+    });
+
+    it('counts every defeat, so the expected wins have a denominator', () => {
         const { byRoster } = world(season({ outWeeks: [{ points: 95, opp: 100 }], points: 100, opp: 90 }));
         expect(byRoster[1].losses).toBe(1);
     });
-});
 
-describe('swings a thin sample can still show', () => {
-    /** Two healthy weeks only, then a narrow defeat with the star ruled out. */
-    const thin = ({ points, opp }) => {
-        const script = {};
-        for (let week = 1; week <= 2; week++) script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
-        script[3] = { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points, opp };
-        return world(script);
-    };
+    /** Same average, same margin: only the length of the healthy sample moves. */
+    const sampleOf = (healthy) => world(season({ healthy, outWeeks: [{ points: 95, opp: 100 }], starters: ['star'] }));
 
-    it('reports a narrow loss the strict baseline is too small to judge', () => {
-        const { byRoster } = thin({ points: 95, opp: 100 });
-        // Two healthy games is under the minimum, so nothing reaches gamesSwung.
-        expect(byRoster[1].players[0].baseline).toBe(null);
-        expect(byRoster[1].productionLost).toBe(0);
-        expect(byRoster[1].gamesSwung).toEqual([]);
-        expect(byRoster[1].gamesPossiblySwung).toEqual([{ week: 3, margin: 5, lost: 20 }]);
+    it('is less sure from a two-game sample than from a ten-game one', () => {
+        expect(sampleOf(2).byRoster[1].expectedWinsLost)
+            .toBeLessThan(sampleOf(10).byRoster[1].expectedWinsLost);
     });
 
-    it('does not double count a game the full baseline already showed', () => {
-        const { byRoster } = world(season({ outWeeks: [{ points: 95, opp: 100 }], starters: ['star'] }));
-        expect(byRoster[1].gamesSwung).toHaveLength(1);
-        expect(byRoster[1].gamesPossiblySwung).toEqual([]);
-    });
-
-    it('still will not fire on a win', () => {
-        expect(thin({ points: 120, opp: 100 }).byRoster[1].gamesPossiblySwung).toEqual([]);
+    it('is less sure about an erratic scorer than a steady one at the same average', () => {
+        const build = (scores) => {
+            const script = {};
+            scores.forEach((points, i) => { script[i + 1] = { playerPoints: { star: points, sub: 3 }, starters: ['star'] }; });
+            script[scores.length + 1] = { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points: 95, opp: 100 };
+            return world(script).byRoster[1].expectedWinsLost;
+        };
+        const steady = build([20, 20, 20, 20, 20, 20]);
+        const erratic = build([5, 35, 5, 35, 5, 35]);
+        expect(erratic).toBeLessThan(steady);
     });
 
     it('counts out weeks with no healthy game at all as unestimatable', () => {
         const script = { 1: { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 }, points: 95, opp: 100 } };
         const { byRoster } = world(script);
-        expect(byRoster[1].unestimatedOutWeeks).toBe(1);
-        expect(byRoster[1].gamesSwung).toEqual([]);
-        expect(byRoster[1].gamesPossiblySwung).toEqual([]);
+        expect(byRoster[1]).toMatchObject({ unestimatedOutWeeks: 1, expectedWinsLost: 0, closeLosses: [] });
+    });
+
+    it('spends a lineup slot once when two players at a position are out together', () => {
+        const script = {};
+        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+            script[week] = {
+                playerPoints: { star: 20, sub: 10, sub2: 15, newbie: 4 },
+                starters: ['star', 'sub', 'sub2', 'newbie'],
+            };
+        }
+        script[MIN_BASELINE_GAMES + 1] = {
+            designated: true, subOut: true, starters: ['sub2', 'newbie'],
+            playerPoints: { star: 0, sub: 0, sub2: 15, newbie: 4 },
+        };
+        // Star takes the weaker back's slot (4), the other out back takes the
+        // stronger one's (15) and gains nothing. Charging both against the 4
+        // would spend that slot twice and report 22.
+        expect(world(script).byRoster[1].productionLost).toBe(16);
     });
 });
 
@@ -234,7 +259,7 @@ describe('bye weeks', () => {
                 { roster_id: 1, matchup_id: 1, points: 100, starters: spec.starters, players: ['star', 'sub', 'qb'], players_points: spec.playerPoints },
                 { roster_id: 2, matchup_id: 1, points: 90, starters: ['qb'], players: ['qb'], players_points: { qb: 90 } },
             ];
-            if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT };
+            if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT, ...(spec.subOut ? { '00-0002': OUT_SUB } : {}) };
         }
         return summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season });
     };

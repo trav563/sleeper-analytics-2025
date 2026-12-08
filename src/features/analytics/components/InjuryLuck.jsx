@@ -40,14 +40,11 @@ const METRICS = [
         note: 'ordered by estimated points lost',
     },
     {
-        // The two tiers are disjoint by construction, so adding them counts
-        // each game once — the same total the team page headlines.
+        // Each defeat's chance of having gone the other way, added up — the
+        // same expected count the team page headlines.
         key: 'losses', label: 'Losses',
-        value: row => row.gamesSwung.length + row.gamesPossiblySwung.length,
-        text: (row) => {
-            const swung = row.gamesSwung.length + row.gamesPossiblySwung.length;
-            return swung ? `${swung} of ${row.losses}` : '—';
-        },
+        value: row => row.expectedWinsLost,
+        text: row => (row.expectedWinsLost ? `${row.expectedWinsLost.toFixed(1)} of ${row.losses}` : '—'),
         note: 'ordered by losses injuries may explain',
     },
 ];
@@ -165,6 +162,8 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
                 median — so one week without a star outweighs three without a bench player. Weeks out and players
                 are exact counts. Estimated points and the losses injuries may explain are modelled, and depend on
                 how many healthy games there were to estimate from, which is why burden sets the default order.
+                The losses figure is an expected count, so 1.4 of 4 means the absences were worth about one and a
+                half wins across four defeats, not that one and a half games were lost outright.
                 See how this works.
             </p>
         </SectionCard>

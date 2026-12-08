@@ -12,6 +12,7 @@
 // UI has to label them differently.
 import { buildInjuryLog, CELL } from './injuryLog.js';
 import { weekWasPlayed } from './perfectWeeks.js';
+import { getByeTeams } from './nflData.js';
 
 /** Weekly fantasy scoring has a standard deviation around 60-80% of the mean,
  * so a baseline from fewer games than this carries an error bar wider than the
@@ -43,38 +44,116 @@ function baselineFor(row, played, byesKnown, minGames = MIN_BASELINE_GAMES) {
     return { ppg: mean(samples), games: samples.length };
 }
 
-/** What the lineup actually got in place of an absent player: the score of the
- * starter at his position the manager would have sat for him. Modelled, not
- * observed — there is no record of which slot a manager would have given him.
+/** How the absent players would have landed against the starters they would
+ * have displaced. One entry per absent player, carrying the real score of the
+ * man whose slot he takes.
  *
  * Which starter gets displaced is decided on season average, NOT on that week's
  * lowest actual score. Picking by outcome gives the counterfactual perfect
  * hindsight — it benches whoever happened to bust, which no manager could have
- * known on Thursday — and inflates every gap it produces. The score returned is
- * still the real one that starter put up; only the choice of whom to displace
- * is modelled. */
-function replacementPoints(matchup, players, position, seasonAverage) {
-    const candidates = (matchup.starters || [])
-        .filter(pid => pid && pid !== '0' && players?.[pid]?.position === position)
-        .map(pid => ({ pid, points: matchup.players_points?.[pid] }))
-        .filter(candidate => Number.isFinite(candidate.points));
-    if (!candidates.length) return 0;
+ * known on Thursday — and inflates every gap it produces. The score subtracted
+ * is still the real one that starter put up; only the choice of whom to
+ * displace is modelled.
+ *
+ * Two absences at one position displace two DIFFERENT starters, the two weakest
+ * by season average. Charging both against the same man would spend one lineup
+ * slot twice. */
+function displace(matchup, players, absentees, seasonAverage) {
+    const absent = new Set(absentees.map(a => a.pid));
     // A player with no games on this roster yet has no average, so his own
     // score is the only thing there is to rank him by.
-    const rank = candidate => seasonAverage[candidate.pid] ?? candidate.points;
-    return candidates.reduce((low, candidate) => (rank(candidate) < rank(low) ? candidate : low)).points;
+    const rank = pid => seasonAverage[pid] ?? matchup.players_points[pid];
+    const benchable = {};
+    for (const player of absentees) {
+        if (benchable[player.position]) continue;
+        benchable[player.position] = (matchup.starters || [])
+            .filter(pid => pid && pid !== '0' && !absent.has(pid)
+                && players?.[pid]?.position === player.position
+                && Number.isFinite(matchup.players_points?.[pid]))
+            .sort((a, b) => rank(a) - rank(b));
+    }
+    const taken = [];
+    // Strongest absentee first. With two men back a manager gives the better of
+    // them the weaker slot and starts the other only if he still beats what is
+    // left; going in any other order hands the weakest slot to whichever name
+    // came first and changes the total.
+    for (const player of [...absentees].sort((a, b) => b.spread.mean - a.spread.mean)) {
+        // Started while out: no counterfactual to model, the slot he occupied
+        // returned his own score and that is observed.
+        if (player.started) {
+            const own = matchup.players_points?.[player.pid];
+            taken.push({ ...player, got: Number.isFinite(own) ? own : 0 });
+            continue;
+        }
+        const next = benchable[player.position][0];
+        // He displaces a starter only if a manager would have expected less
+        // from that starter. Otherwise he is the one who would have sat, and
+        // his absence cost the lineup nothing. The absentee is judged on his
+        // healthy average and the starter on his season one, which are the
+        // best each has; they are not quite the same measure.
+        if (next == null || rank(next) >= player.spread.mean) continue;
+        benchable[player.position].shift();
+        taken.push({ ...player, got: matchup.players_points[next] });
+    }
+    return taken;
+}
+
+/** Weekly fantasy scoring is wildly noisy — across this league a player's own
+ * scores carry a standard deviation around 0.8x his mean. One or two games
+ * cannot see that, and from a single game the sample spread is exactly zero,
+ * which would claim certainty. So the sample is pooled with that general
+ * figure, in pseudo-games, and a short sample widens the interval rather than
+ * narrowing it. */
+const PRIOR_CV = 0.8;
+const PRIOR_GAMES = 3;
+
+/** A player's own scoring distribution over healthy weeks: what he averaged and
+ * how far one week strays from it. A single healthy game is enough here, where
+ * it is not enough for a season total, because the spread carries the doubt
+ * that MIN_BASELINE_GAMES would otherwise have to express by refusing to
+ * answer at all. */
+function distributionFor(row, played, byesKnown) {
+    if (!byesKnown) return null;
+    const samples = Object.entries(row.weeks)
+        .filter(([week, cell]) => cell.cell === CELL.CLEAR && played[week] && Number.isFinite(cell.points))
+        .map(([, cell]) => cell.points);
+    if (!samples.length) return null;
+    const average = mean(samples), games = samples.length;
+    const observed = games > 1
+        ? samples.reduce((sum, value) => sum + (value - average) ** 2, 0) / (games - 1)
+        : 0;
+    const prior = (PRIOR_CV * average) ** 2;
+    const pooled = (observed * (games - 1) + prior * PRIOR_GAMES) / ((games - 1) + PRIOR_GAMES);
+    // Predicting one more game, not the mean, so the mean's own error adds in.
+    return { mean: average, sd: Math.sqrt(pooled * (1 + 1 / games)), games };
+}
+
+/** P(Z <= z) for the standard normal. Abramowitz & Stegun 7.1.26 on erf,
+ * |error| < 1.5e-7 — far finer than anything this estimate deserves. */
+function normalCdf(z) {
+    const sign = z < 0 ? -1 : 1;
+    const x = Math.abs(z) / Math.SQRT2;
+    const t = 1 / (1 + 0.3275911 * x);
+    const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t
+        + 0.254829592) * t * Math.exp(-x * x);
+    return 0.5 * (1 + sign * erf);
 }
 
 /** Each player's points per game while on this roster, the stand-in for what a
  * manager expected of him. Every week counts, injury zeros included: a player
  * who keeps missing games is one a manager sits sooner, which is the judgement
  * being approximated here. */
-function seasonAverages(weeks, mine, played) {
+function seasonAverages(weeks, mine, played, players, season) {
     const totals = {};
     for (const week of weeks) {
         const matchup = mine[week];
         if (!matchup || !played[week]) continue;
+        // A bye is a schedule gap, not a performance. Averaging the zero in
+        // would make every player look fractionally worse than he is, and the
+        // displacement test compares these averages against real production.
+        const onBye = new Set(getByeTeams(season, week) || []);
         for (const pid of matchup.players || []) {
+            if (onBye.has(players?.[pid]?.team)) continue;
             const points = matchup.players_points?.[pid];
             if (!Number.isFinite(points)) continue;
             totals[pid] = totals[pid] || { sum: 0, games: 0 };
@@ -94,7 +173,7 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
         playersAffected: rows.length,
         outWeeks: 0, designatedWeeks: 0, starterWeeksLost: 0, producedWhileDesignated: 0,
         productionLost: 0, valueWeightedOutWeeks: 0, losses: 0, unestimatedOutWeeks: 0,
-        players: [], gamesSwung: [], gamesPossiblySwung: [], baselinesSkipped: 0,
+        players: [], closeLosses: [], expectedWinsLost: 0, baselinesSkipped: 0,
     };
     if (!rows.length) return summary;
 
@@ -109,21 +188,16 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
         if (opponent) opponentPoints[week] = opponent.points;
     }
 
-    const seasonAverage = seasonAverages(weeks, mine, played);
+    const seasonAverage = seasonAverages(weeks, mine, played, players, season);
 
-    // Two baselines per player. The strict one needs a full sample and drives
-    // every points total on screen. The thin one needs a single healthy game
-    // and is used only to ask whether one week's margin was smaller than what
-    // the absences cost -- a yes/no against a known number, where a wide error
-    // bar is tolerable in a way a season total's would not be.
-    const lostByWeek = {}, thinLostByWeek = {};
+    // Pass one: each player's own numbers, and who was absent in which week.
+    const absentByWeek = {};
     for (const row of rows) {
         const { ppg, games } = baselineFor(row, played, byesKnown);
-        const thin = baselineFor(row, played, byesKnown, 1).ppg;
+        const spread = distributionFor(row, played, byesKnown);
         const entry = { ...row, baseline: ppg == null ? null : round(ppg), baselineGames: games, productionLost: null };
         if (ppg == null) summary.baselinesSkipped++;
 
-        let lost = 0;
         for (const [week, cell] of Object.entries(row.weeks)) {
             // No game to miss, so a bye is never a week lost nor a loss of
             // production, whatever the report happened to say that week.
@@ -133,48 +207,72 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
                 if (cell.started) summary.starterWeeksLost++;
                 const value = marketValues?.[row.pid];
                 if (Number.isFinite(value)) summary.valueWeightedOutWeeks += value;
-                if (thin == null) summary.unestimatedOutWeeks++;
-                if (mine[week] && played[week]) {
-                    // Started while out: no counterfactual to model, the slot
-                    // he occupied returned his own score and that is observed.
-                    const own = mine[week].players_points?.[row.pid];
-                    const got = cell.started
-                        ? (Number.isFinite(own) ? own : 0)
-                        : replacementPoints(mine[week], players, row.position, seasonAverage);
-                    if (ppg != null) {
-                        const gap = Math.max(0, ppg - got);
-                        lost += gap;
-                        lostByWeek[week] = (lostByWeek[week] || 0) + gap;
-                    }
-                    if (thin != null) {
-                        thinLostByWeek[week] = (thinLostByWeek[week] || 0) + Math.max(0, thin - got);
-                    }
+                if (!spread) summary.unestimatedOutWeeks++;
+                if (mine[week] && played[week] && spread) {
+                    absentByWeek[week] = absentByWeek[week] || [];
+                    absentByWeek[week].push({ pid: row.pid, position: row.position, started: cell.started, ppg, spread });
                 }
             }
             if (cell.designation) summary.designatedWeeks++;
         }
-        if (ppg != null) { entry.productionLost = round(lost); summary.productionLost += lost; }
         summary.producedWhileDesignated += row.producedWhileDesignated;
         summary.players.push(entry);
     }
+
+    // Pass two: week by week, so two absences at one position cannot both be
+    // charged against the same lineup slot.
+    const lostByPlayer = {}, swingByWeek = {};
+    for (const [week, absentees] of Object.entries(absentByWeek)) {
+        let gain = 0, variance = 0;
+        for (const player of displace(mine[week], players, absentees, seasonAverage)) {
+            if (player.ppg != null) {
+                lostByPlayer[player.pid] = (lostByPlayer[player.pid] || 0) + Math.max(0, player.ppg - player.got);
+            }
+            // No floor at zero here, unlike production lost. The swap is the one
+            // a manager would have made before kickoff, so a healthy player who
+            // lands BELOW the man he displaced really would have cost points.
+            gain += player.spread.mean - player.got;
+            variance += player.spread.sd ** 2;
+        }
+        swingByWeek[week] = { gain, sd: Math.sqrt(variance) };
+    }
+    for (const entry of summary.players) {
+        if (entry.baseline == null) continue;
+        entry.productionLost = round(lostByPlayer[entry.pid] || 0);
+        summary.productionLost += lostByPlayer[entry.pid] || 0;
+    }
     summary.productionLost = round(summary.productionLost);
 
-    // A loss smaller than what the absences plausibly cost. Two high-variance
-    // quantities, so this is indicative and must be labelled as such.
+    // Every defeat, and the chance it would have gone the other way with those
+    // players available. Adding the chances up gives an expected number of
+    // wins, which is the honest shape for an answer this uncertain: counting
+    // games over a threshold scores a 51% call and a 99% one the same.
     for (const week of weeks) {
         const against = opponentPoints[week];
         if (!mine[week] || !Number.isFinite(against) || !played[week]) continue;
         const margin = against - mine[week].points;
         if (margin <= 0) continue;
         summary.losses++;
-
-        const lost = lostByWeek[week] || 0;
-        const thinLost = thinLostByWeek[week] || 0;
-        if (lost > margin) summary.gamesSwung.push({ week, margin: round(margin), lost: round(lost) });
-        // Only reported where the strict baseline could not already show it,
-        // so the two counts never describe the same game twice.
-        else if (thinLost > margin) summary.gamesPossiblySwung.push({ week, margin: round(margin), lost: round(thinLost) });
+        const swing = swingByWeek[week];
+        if (!swing) continue;
+        const probability = swing.sd > 0
+            ? 1 - normalCdf((margin - swing.gain) / swing.sd)
+            : Number(swing.gain > margin);
+        summary.expectedWinsLost += probability;
+        // Below this a game is noise on the page while still counting in full
+        // towards the total, which is where it belongs.
+        if (probability >= 0.05) {
+            summary.closeLosses.push({
+                week: Number(week),
+                margin: round(margin),
+                gain: round(swing.gain),
+                sd: round(swing.sd),
+                probability: Math.round(probability * 100) / 100,
+            });
+        }
     }
+    summary.closeLosses.sort((a, b) => b.probability - a.probability || a.week - b.week);
+    summary.expectedWinsLost = round(summary.expectedWinsLost);
     return summary;
 }
 

@@ -14,10 +14,9 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
     if (!summary || !summary.playersAffected) return null;
 
     const { outWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
-        productionLost, gamesSwung, gamesPossiblySwung, losses, unestimatedOutWeeks,
+        productionLost, closeLosses, expectedWinsLost, losses, unestimatedOutWeeks,
         rank, baselinesSkipped, players, byesKnown } = summary;
-    const swungTotal = gamesSwung.length + gamesPossiblySwung.length;
-    const allSwungWeeks = [...gamesSwung, ...gamesPossiblySwung].map(g => g.week).sort((a, b) => a - b);
+    const listedWeeks = [...closeLosses].map(g => g.week).sort((a, b) => a - b);
     const worstHit = [...players]
         .filter(p => p.productionLost)
         .sort((a, b) => b.productionLost - a.productionLost)
@@ -69,42 +68,39 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
                     <div className="rounded-lg bg-bg-2 border border-line px-4 py-3">
                         <div className="text-2xs text-text-mute font-bold tracking-wider uppercase">Losses injuries may explain</div>
                         <div className="tnum font-display font-extrabold text-[32px] leading-none mt-1 text-text">
-                            {swungTotal || '—'}
-                            {swungTotal && losses ? <span className="text-sm font-semibold text-text-dim ml-1">of {losses}</span> : null}
+                            {expectedWinsLost ? `≈${expectedWinsLost.toFixed(1)}` : '—'}
+                            {expectedWinsLost && losses ? <span className="text-sm font-semibold text-text-dim ml-1">of {losses}</span> : null}
                         </div>
                         <p className="text-2xs text-text-dim mt-1.5">
-                            {swungTotal
-                                ? <>Lost {formatWeekRanges(allSwungWeeks)} by less than the absences plausibly cost{gamesSwung.length ? `, ${gamesSwung.length} of them on a full baseline` : ', all of them on thin samples'}. Indicative, not a count of games you would have won.</>
+                            {expectedWinsLost
+                                ? <>Every defeat&rsquo;s chance of going the other way with those players available, added up &mdash; not a count of games you would have won.{listedWeeks.length ? ` ${listedWeeks.length === 1 ? 'The one worth looking at is' : 'The ones worth looking at are'} ${formatWeekRanges(listedWeeks)}.` : ''}</>
                                 : losses
-                                    ? `None of your ${losses} ${losses === 1 ? 'loss was' : 'losses were'} closer than what the absences plausibly cost.`
+                                    ? `None of your ${losses} ${losses === 1 ? 'loss was' : 'losses were'} within reach of what the absences cost.`
                                     : 'No losses to explain.'}
                             {unestimatedOutWeeks ? ` ${unestimatedOutWeeks} out ${unestimatedOutWeeks === 1 ? 'week' : 'weeks'} had no healthy game to estimate from at all, so some games cannot be judged either way.` : ''}
                         </p>
                     </div>
                 </div>
 
-                {swungTotal ? (
+                {closeLosses.length ? (
                     <>
                     <p className="font-mono text-2xs text-text-mute uppercase tracking-wider mt-4 mb-1">
-                        The games · margin vs what the absences cost
+                        The games · margin vs what the absences were worth
                     </p>
                     <ul className="space-y-1">
-                        {[...gamesSwung.map(g => ({ ...g, firm: true })), ...gamesPossiblySwung.map(g => ({ ...g, firm: false }))]
-                            .sort((a, b) => a.week - b.week)
-                            .map(g => (
-                                <li key={g.week} className="flex items-baseline justify-between gap-3 text-sm">
-                                    <span className="text-text-dim">
-                                        Week {g.week}
-                                        <span className="font-mono text-2xs text-text-mute uppercase tracking-wider ml-2">
-                                            lost by {g.margin.toFixed(1)} · absences cost ~{g.lost.toFixed(1)}
-                                            {g.firm ? '' : ' · thin sample'}
-                                        </span>
+                        {[...closeLosses].sort((a, b) => a.week - b.week).map(g => (
+                            <li key={g.week} className="flex items-baseline justify-between gap-3 text-sm">
+                                <span className="text-text-dim">
+                                    Week {g.week}
+                                    <span className="font-mono text-2xs text-text-mute uppercase tracking-wider ml-2">
+                                        lost by {g.margin.toFixed(1)} · worth {g.gain < 0 ? '\u2212' : ''}{Math.abs(g.gain).toFixed(1)} ± {g.sd.toFixed(1)}
                                     </span>
-                                    <span className={`tnum font-semibold shrink-0 ${g.firm ? 'text-text' : 'text-text-dim'}`}>
-                                        +{(g.lost - g.margin).toFixed(1)}
-                                    </span>
-                                </li>
-                            ))}
+                                </span>
+                                <span className="tnum font-semibold shrink-0 text-text">
+                                    {Math.round(g.probability * 100)}%
+                                </span>
+                            </li>
+                        ))}
                     </ul>
                     </>
                 ) : null}

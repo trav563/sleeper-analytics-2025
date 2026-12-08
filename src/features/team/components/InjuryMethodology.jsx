@@ -52,7 +52,7 @@ export function InjuryMethodologyButton({ className = '' }) {
 
                         <Term>These numbers are estimates</Term>
                         <Detail>
-                            Production lost, value-weighted burden, and games injuries may have swung. Each is modelled,
+                            Production lost, value-weighted burden, and the losses injuries may explain. Each is modelled,
                             and each is labelled as an estimate wherever it appears.
                         </Detail>
 
@@ -73,23 +73,30 @@ export function InjuryMethodologyButton({ className = '' }) {
 
                         <Term>Losses injuries may explain</Term>
                         <Detail>
-                            For each defeat we compare the margin against what that week&rsquo;s absences cost: the absent
-                            player&rsquo;s own average, minus the real score of the starter at his position with the
-                            lowest season average. Where the cost is larger than the margin, the game is listed with both
-                            numbers so you can judge it yourself.
+                            For each defeat we work out what the week&rsquo;s absences were worth &mdash; each absent
+                            player&rsquo;s own healthy average, minus the real score of the starter he would have
+                            displaced &mdash; and how uncertain that figure is. From those two numbers comes the chance
+                            the defeat would have gone the other way. Adding that chance up across every defeat gives
+                            the figure on the card.
                             <br /><br />
-                            Two tiers, and the difference matters. A game counted <strong className="text-text">on a full
-                            baseline</strong> uses the {MIN_BASELINE_GAMES}-game minimum that every points total on this page
-                            uses. A game counted <strong className="text-text">on a thin sample</strong> relies on a player
-                            with as little as one healthy game, which is far too shaky for a season total but can still answer
-                            a single yes/no against a known margin. Thin-sample games are marked as such and are usually the
-                            reason a team shows losses here while its points-lost figure looks small.
+                            That is why it reads <strong className="text-text">&asymp;1.4 of 4</strong> rather than a
+                            whole number. Counting the games where the absences simply outweighed the margin scores a
+                            51% call and a 99% one exactly the same, and weekly fantasy scoring is nowhere near steady
+                            enough to justify that. A player&rsquo;s own week-to-week spread is typically about 80% of
+                            his average.
                             <br /><br />
-                            Both sides of the comparison vary week to week, so this is indicative. It is not a claim that you
-                            would have won those games &mdash; your opponent&rsquo;s score is taken as fixed, and a healthy
-                            lineup changes nothing about theirs. Where an absent player had no healthy game at all, there is
-                            nothing to estimate from and the game is counted neither way; the card says how many such weeks
-                            there were.
+                            That spread is also how a short sample is handled, so there is no minimum game count here.
+                            One healthy game fixes roughly where a player scores but says nothing about how far he
+                            swings, so the sample is pooled with the general figure above: fewer games means a wider
+                            interval and a chance closer to a coin flip, never a more confident answer. Each game is
+                            listed with its margin, what the absences were worth, and the give either side of it.
+                            Games under 5% are left off the list but still count towards the total.
+                            <br /><br />
+                            The limits are worth knowing. Scores are treated as a normal bell curve, which real fantasy
+                            weeks only roughly follow. Your opponent&rsquo;s score is taken as fixed &mdash; a healthy
+                            lineup of yours changes nothing about theirs. And where an absent player had no healthy
+                            game at all, there is nothing to estimate from and he contributes nothing; the card says
+                            how many such weeks there were.
                         </Detail>
 
                         <Term>Burden, and why it sets the league order</Term>
