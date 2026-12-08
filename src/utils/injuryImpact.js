@@ -24,9 +24,12 @@ const round = value => Math.round(value * 10) / 10;
 /** A player's own production when the injury report did not list them.
  * Unavailable weeks must be excluded BEFORE averaging, or the zeros they
  * contribute drag the baseline down and understate every later loss. */
-function baselineFor(row, played) {
+function baselineFor(row, played, byesKnown) {
     // CLEAR only: a bye has no game, and a designated week is the very thing
-    // being measured, so neither belongs in the average.
+    // being measured, so neither belongs in the average. Without this season's
+    // bye weeks a bye is indistinguishable from a scoreless game, which would
+    // average a non-game in and understate every loss, so no baseline is drawn.
+    if (!byesKnown) return { ppg: null, games: 0 };
     const samples = Object.entries(row.weeks)
         .filter(([week, cell]) => cell.cell === CELL.CLEAR && played[week] && Number.isFinite(cell.points))
         .map(([, cell]) => cell.points);
@@ -46,9 +49,9 @@ function replacementPoints(matchup, players, position) {
 }
 
 function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, season, marketValues }) {
-    const { weeks, rows } = buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season });
+    const { weeks, rows, byesKnown } = buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season });
     const summary = {
-        rosterId: Number(rosterId), weeks,
+        rosterId: Number(rosterId), weeks, byesKnown,
         playersAffected: rows.length,
         outWeeks: 0, designatedWeeks: 0, starterWeeksLost: 0, producedWhileDesignated: 0,
         productionLost: 0, valueWeightedOutWeeks: 0,
@@ -69,12 +72,15 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
 
     const lostByWeek = {};
     for (const row of rows) {
-        const { ppg, games } = baselineFor(row, played);
+        const { ppg, games } = baselineFor(row, played, byesKnown);
         const entry = { ...row, baseline: ppg == null ? null : round(ppg), baselineGames: games, productionLost: null };
         if (ppg == null) summary.baselinesSkipped++;
 
         let lost = 0;
         for (const [week, cell] of Object.entries(row.weeks)) {
+            // No game to miss, so a bye is never a week lost nor a loss of
+            // production, whatever the report happened to say that week.
+            if (cell.onBye) continue;
             if (cell.designation === 'Out') {
                 summary.outWeeks++;
                 if (cell.started) summary.starterWeeksLost++;

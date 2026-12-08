@@ -45,16 +45,24 @@ function lookup(entries, index, player) {
 }
 
 /**
- * @returns {{ weeks: number[], rows: Array }} rows carry one entry per player
- *   who was designated at least once while on this roster, worst weeks first.
+ * @returns {{ weeks: number[], rows: Array, byesKnown: boolean }} rows carry one
+ *   entry per player who was designated at least once while on this roster,
+ *   worst weeks first. byesKnown is false when this season's bye weeks are not
+ *   in byeWeeks.json, which makes a bye indistinguishable from a scoreless week.
  */
 export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, players, season }) {
     const weeks = Object.keys(seasonMatchups || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
     const id = Number(rosterId);
-    if (!weeks.length || !id) return { weeks: [], rows: [] };
+    if (!weeks.length || !id) return { weeks: [], rows: [], byesKnown: false };
+
+    // getByeTeams returns null for a season byeWeeks.json does not cover. A bye
+    // would then look like an ordinary scoreless week, so callers are told
+    // rather than quietly handed a baseline with a non-game averaged into it.
+    const byesKnown = getByeTeams(season, weeks[0]) !== null;
 
     // Per-week view of this roster, resolved once: the second pass needs every
     // week of a player first designated in week 10, not just weeks 10 onward.
+
     const scan = weeks.map(week => {
         const matchup = (seasonMatchups[week] || []).find(m => m.roster_id === id);
         if (!matchup) return null;
@@ -84,7 +92,7 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
     for (const { seen } of scan) {
         for (const [pid, fact] of seen) if (fact.designation) designated.add(pid);
     }
-    if (!designated.size) return { weeks, rows: [] };
+    if (!designated.size) return { weeks, rows: [], byesKnown };
 
     const byPlayer = new Map();
     for (const { week, seen } of scan) {
@@ -109,17 +117,23 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
             else if (onBye) cell = CELL.BYE;
 
             existing.weeks[week] = {
-                cell, designation,
+                cell, designation, onBye,
                 injury: row?.[4] || '', practice: row?.[5] || '',
                 started, points,
             };
             if (!existing.name || existing.name === 'Unknown player') existing.name = row?.[0] || existing.name;
             if (!existing.position) existing.position = row?.[1] || '';
-            if (designation === 'Out') existing.outWeeks++;
-            if (designation === 'Doubtful') existing.doubtfulWeeks++;
-            if (designation === 'Questionable') existing.questionableWeeks++;
-            if (designation === 'Out' && started) existing.startedWhileOut++;
-            if (designation && scored) existing.producedWhileDesignated++;
+            // A designation in the player's bye week costs the roster nothing:
+            // there was no game to miss. The official report does not list
+            // players on bye, so this guards a case the data has never shown
+            // rather than one it produces.
+            if (designation && !onBye) {
+                if (designation === 'Out') existing.outWeeks++;
+                if (designation === 'Doubtful') existing.doubtfulWeeks++;
+                if (designation === 'Questionable') existing.questionableWeeks++;
+                if (designation === 'Out' && started) existing.startedWhileOut++;
+                if (scored) existing.producedWhileDesignated++;
+            }
         }
     }
 
@@ -129,7 +143,7 @@ export function buildInjuryLog({ seasonMatchups, injuriesByWeek, rosterId, playe
         (b.outWeeks - a.outWeeks)
         || ((b.doubtfulWeeks + b.questionableWeeks) - (a.doubtfulWeeks + a.questionableWeeks))
         || a.name.localeCompare(b.name));
-    return { weeks, rows };
+    return { weeks, rows, byesKnown };
 }
 
 /** Compact week list for a row summary: [5,6,7,9] -> "W5–W7, W9". */

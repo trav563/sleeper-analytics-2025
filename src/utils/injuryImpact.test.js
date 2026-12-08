@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { summarizeInjuryImpact, MIN_BASELINE_GAMES } from './injuryImpact';
+import byeWeeks from '../data/byeWeeks.json';
+
+// Star Back is BAL, so this is the one week in 2026 he had no game to miss.
+const BAL_BYE = Number(Object.entries(byeWeeks['2026']).find(([, teams]) => teams.includes('BAL'))[0]);
 
 const players = {
     star: { full_name: 'Star Back', position: 'RB', team: 'BAL', gsis_id: '00-0001' },
@@ -124,5 +128,50 @@ describe('league ranking', () => {
     });
     it('leaves the weighting at zero when no market value is known', () => {
         expect(world(season({ outWeeks: [{}] })).byRoster[1].valueWeightedOutWeeks).toBe(0);
+    });
+});
+
+describe('bye weeks', () => {
+    /** Six healthy weeks at 20, then the player's own bye, then an Out week. */
+    const withBye = ({ byeDesignated = false, season = '2026' } = {}) => {
+        const script = {};
+        for (let week = 1; week <= MIN_BASELINE_GAMES; week++) {
+            script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
+        }
+        script[BAL_BYE] = { playerPoints: { star: 0, sub: 3 }, starters: ['star'], designated: byeDesignated };
+        script[BAL_BYE + 1] = { designated: true, playerPoints: { star: 0, sub: 3 }, starters: ['star'] };
+
+        const seasonMatchups = {}, injuriesByWeek = {};
+        for (const [week, spec] of Object.entries(script)) {
+            seasonMatchups[week] = [
+                { roster_id: 1, matchup_id: 1, points: 100, starters: spec.starters, players: ['star', 'sub', 'qb'], players_points: spec.playerPoints },
+                { roster_id: 2, matchup_id: 1, points: 90, starters: ['qb'], players: ['qb'], players_points: { qb: 90 } },
+            ];
+            if (spec.designated) injuriesByWeek[week] = { '00-0001': OUT };
+        }
+        return summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season });
+    };
+
+    it('keeps a bye out of the healthy baseline instead of averaging the zero in', () => {
+        const row = withBye().byRoster[1].players[0];
+        // Averaging the bye in would give 20 * 6 / 7 = 17.1 and understate every loss.
+        expect(row.baseline).toBe(20);
+        expect(row.baselineGames).toBe(MIN_BASELINE_GAMES);
+    });
+
+    it('never counts a bye as a week lost, even if the report listed the player', () => {
+        const onBye = withBye({ byeDesignated: true }).byRoster[1];
+        const normal = withBye().byRoster[1];
+        expect(onBye.outWeeks).toBe(normal.outWeeks);
+        expect(onBye.productionLost).toBe(normal.productionLost);
+    });
+
+    it('draws no baseline at all for a season whose byes are unknown', () => {
+        const summary = withBye({ season: '2099' }).byRoster[1];
+        expect(summary.byesKnown).toBe(false);
+        expect(summary.productionLost).toBe(0);
+        expect(summary.players[0].baseline).toBe(null);
+        // The exact counts do not depend on byes, so they still stand.
+        expect(summary.outWeeks).toBeGreaterThan(0);
     });
 });

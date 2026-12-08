@@ -59,11 +59,13 @@ export function InjuryMethodologyButton({ className = '' }) {
                         <Term>Production lost</Term>
                         <Detail>
                             A player&rsquo;s baseline is their own average score in weeks the report did not list them &mdash; not a
-                            league or positional average, which would invent production they never had. For each week they
-                            were ruled Out, we subtract what the lineup actually got from the weakest starter at their
-                            position. A baseline needs at least {MIN_BASELINE_GAMES} healthy games; below that the player is
-                            still listed, but contributes nothing to any total, because a smaller sample carries an error bar
-                            wider than the number it would produce.
+                            league or positional average, which would invent production they never had. Bye weeks are left
+                            out of that average and are never counted as weeks lost: the player would not have played
+                            anyway, and averaging the non-game in would drag the baseline down and understate every later
+                            loss. For each week they were ruled Out, we subtract what the lineup actually got from the
+                            weakest starter at their position. A baseline needs at least {MIN_BASELINE_GAMES} healthy games;
+                            below that the player is still listed, but contributes nothing to any total, because a smaller
+                            sample carries an error bar wider than the number it would produce.
                         </Detail>
 
                         <Term>Games injuries may have swung</Term>

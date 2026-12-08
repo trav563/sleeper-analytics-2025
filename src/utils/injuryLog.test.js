@@ -21,8 +21,8 @@ const run = args => buildInjuryLog({ rosterId: 1, players, season: '2026', ...ar
 
 describe('buildInjuryLog', () => {
     it('returns nothing without matchups or a roster', () => {
-        expect(run({ seasonMatchups: {}, injuriesByWeek: {} })).toEqual({ weeks: [], rows: [] });
-        expect(buildInjuryLog({ seasonMatchups: { 1: week(['star']) }, injuriesByWeek: {}, players })).toEqual({ weeks: [], rows: [] });
+        expect(run({ seasonMatchups: {}, injuriesByWeek: {} })).toEqual({ weeks: [], rows: [], byesKnown: false });
+        expect(buildInjuryLog({ seasonMatchups: { 1: week(['star']) }, injuriesByWeek: {}, players })).toEqual({ weeks: [], rows: [], byesKnown: false });
     });
 
     it('logs a designated player with the body part and practice status', () => {

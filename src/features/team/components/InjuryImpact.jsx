@@ -14,7 +14,7 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks }) => {
     if (!summary || !summary.playersAffected) return null;
 
     const { outWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
-        productionLost, gamesSwung, rank, baselinesSkipped, players } = summary;
+        productionLost, gamesSwung, rank, baselinesSkipped, players, byesKnown } = summary;
     const worstHit = [...players]
         .filter(p => p.productionLost)
         .sort((a, b) => b.productionLost - a.productionLost)
@@ -49,10 +49,12 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks }) => {
                             {productionLost ? <span className="text-sm font-semibold text-text-dim ml-1">pts</span> : null}
                         </div>
                         <p className="text-2xs text-text-dim mt-1.5">
-                            {productionLost
-                                ? 'Versus each player’s own healthy average, less what their replacement scored.'
-                                : 'No player had enough healthy games for an honest baseline.'}
-                            {baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} excluded for too small a sample.` : ''}
+                            {!byesKnown
+                                ? 'This season’s bye weeks aren’t known yet, so a bye cannot be told apart from a scoreless game and no honest baseline can be drawn.'
+                                : productionLost
+                                    ? 'Versus each player’s own healthy average, less what their replacement scored. Byes and designated weeks are left out of that average.'
+                                    : 'No player had enough healthy games for an honest baseline.'}
+                            {byesKnown && baselinesSkipped ? ` ${baselinesSkipped} player${baselinesSkipped > 1 ? 's' : ''} excluded for too small a sample.` : ''}
                         </p>
                     </div>
                     <div className="rounded-lg bg-bg-2 border border-line px-4 py-3">
