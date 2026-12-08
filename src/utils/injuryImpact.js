@@ -195,7 +195,7 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
     const summary = {
         rosterId: Number(rosterId), weeks, byesKnown,
         playersAffected: rows.length,
-        outWeeks: 0, designatedWeeks: 0, starterWeeksLost: 0, producedWhileDesignated: 0,
+        outWeeks: 0, sidelinedWeeks: 0, designatedWeeks: 0, starterWeeksLost: 0, producedWhileDesignated: 0,
         productionLost: 0, valueWeightedOutWeeks: 0, losses: 0, unestimatedOutWeeks: 0,
         players: [], closeLosses: [], expectedWinsLost: 0, baselinesSkipped: 0,
     };
@@ -231,8 +231,16 @@ function rosterSummary({ rosterId, seasonMatchups, injuriesByWeek, players, seas
             // No game to miss, so a bye is never a week lost nor a loss of
             // production, whatever the report happened to say that week.
             if (cell.onBye) continue;
-            if (cell.designation === 'Out') {
-                summary.outWeeks++;
+            // Ruled Out, or on the roster and sidelined with nothing on the
+            // report, which is what injured reserve looks like from outside.
+            // Counting only the first missed more absence than it caught:
+            // 294 sidelined weeks across this league against 196 ruled Out.
+            // A man who would not have started still costs nothing, because
+            // displace() decides that; what changes is that he is now looked at.
+            const sidelined = cell.cell === CELL.NO_GAME;
+            if (cell.designation === 'Out' || sidelined) {
+                if (sidelined) summary.sidelinedWeeks++;
+                else summary.outWeeks++;
                 if (cell.started) summary.starterWeeksLost++;
                 const value = marketValues?.[row.pid];
                 if (Number.isFinite(value)) summary.valueWeightedOutWeeks += value;
@@ -329,14 +337,14 @@ export function summarizeInjuryImpact({
     const valuesKnown = Object.values(byRoster).some(entry => entry.valueWeightedOutWeeks > 0);
     const ranked = Object.values(byRoster).sort((a, b) =>
         (valuesKnown ? b.valueWeightedOutWeeks - a.valueWeightedOutWeeks : 0)
-        || (b.outWeeks - a.outWeeks)
+        || ((b.outWeeks + b.sidelinedWeeks) - (a.outWeeks + a.sidelinedWeeks))
         || (b.designatedWeeks - a.designatedWeeks)
         || (a.rosterId - b.rosterId));
     ranked.forEach((entry, i) => { byRoster[entry.rosterId].rank = i + 1; });
 
     return {
         byRoster, ranked, valuesKnown,
-        medianOutWeeks: median(ranked.map(r => r.outWeeks)),
+        medianWeeksMissed: median(ranked.map(r => r.outWeeks + r.sidelinedWeeks)),
         medianValueWeighted: median(ranked.map(r => r.valueWeightedOutWeeks)),
     };
 }

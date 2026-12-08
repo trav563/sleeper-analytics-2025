@@ -21,13 +21,16 @@ const METRICS = [
         key: 'burden', label: 'Burden',
         value: row => row.burden,
         text: row => (row.burden ? `${row.burden.toFixed(1)}×` : '—'),
-        note: 'ordered by weeks out weighted by what each player is worth',
+        note: 'ordered by weeks missed weighted by what each player is worth',
     },
     {
-        key: 'outWeeks', label: 'Wks out', short: 'Wks',
-        value: row => row.outWeeks,
-        text: row => row.outWeeks,
-        note: 'ordered by weeks a player was ruled out',
+        // Ruled Out plus sidelined with nothing on the report, which is what
+        // a stay on injured reserve looks like. Short enough to keep every
+        // column one width.
+        key: 'weeksMissed', label: 'Missed',
+        value: row => row.outWeeks + row.sidelinedWeeks,
+        text: row => row.outWeeks + row.sidelinedWeeks,
+        note: 'ordered by weeks a player was unavailable',
     },
     {
         key: 'players', label: 'Players',
@@ -166,8 +169,8 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
                 ))}
             </ol>
             <p className="text-2xs text-text-dim mt-3">
-                Burden weights every week a player was ruled out by what that player is worth, against the league
-                median — so one week without a star outweighs three without a bench player. Weeks out and players
+                Burden weights every week a player was unavailable by what that player is worth, against the league
+                median — so one week without a star outweighs three without a bench player. Weeks missed and players
                 are exact counts. Estimated points and the losses injuries may explain are modelled from each
                 player's own healthy games and his preseason projection, which is why burden sets the default order.
                 The losses figure is an expected count, so 1.4 of 4 means the absences were worth about one and a

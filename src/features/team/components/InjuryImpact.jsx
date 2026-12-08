@@ -10,10 +10,10 @@ const ordinal = n => {
 
 /** Exact counts above, modelled estimates below and visibly separated, so the
  * two never read as the same kind of number. */
-const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
+const InjuryImpact = ({ summary, teamCount, medianWeeksMissed, valuesKnown }) => {
     if (!summary || !summary.playersAffected) return null;
 
-    const { outWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
+    const { outWeeks, sidelinedWeeks, starterWeeksLost, playersAffected, producedWhileDesignated,
         productionLost, closeLosses, expectedWinsLost, losses, unestimatedOutWeeks,
         rank, baselinesSkipped, players, byesKnown } = summary;
     const listedWeeks = [...closeLosses].map(g => g.week).sort((a, b) => a - b);
@@ -21,7 +21,10 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
         .filter(p => p.productionLost)
         .sort((a, b) => b.productionLost - a.productionLost)
         .slice(0, 3);
-    const relative = medianOutWeeks > 0 ? outWeeks / medianOutWeeks : null;
+    // Every week he was unavailable, not just the ones the report named: a
+    // player on injured reserve drops off it entirely.
+    const weeksMissed = outWeeks + sidelinedWeeks;
+    const relative = medianWeeksMissed > 0 ? weeksMissed / medianWeeksMissed : null;
 
     return (
         <SectionCard
@@ -30,20 +33,20 @@ const InjuryImpact = ({ summary, teamCount, medianOutWeeks, valuesKnown }) => {
             action={<InjuryMethodologyButton />}
         >
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                <StatCell label="Weeks out" value={outWeeks} tone={outWeeks ? 'signal' : 'default'} />
+                <StatCell label="Weeks missed" value={weeksMissed} tone={weeksMissed ? 'signal' : 'default'} />
                 <StatCell label="Players hit" value={playersAffected} />
                 <StatCell label="Started anyway" value={starterWeeksLost} />
                 <StatCell label="Played hurt" value={producedWhileDesignated} />
             </div>
             <p className="font-mono text-2xs text-text-mute uppercase tracking-wider mt-2">
-                Exact counts from the official report
-                {relative ? ` · ${relative.toFixed(1)}× the league median for weeks out` : ''}
+                Exact counts · {outWeeks} ruled out on the report, {sidelinedWeeks} sidelined with nothing reported
+                {relative ? ` · ${relative.toFixed(1)}× the league median` : ''}
             </p>
             {/* Kept off the line above: the rank weights each absence by what the
                 player is worth, so it is not one of the exact counts. */}
             {valuesKnown && rank && teamCount ? (
                 <p className="text-2xs text-text-dim mt-1">
-                    {ordinal(rank)} hardest hit of {teamCount}, weighting every week out by what that player is worth
+                    {ordinal(rank)} hardest hit of {teamCount}, weighting every week missed by what that player is worth
                 </p>
             ) : null}
 

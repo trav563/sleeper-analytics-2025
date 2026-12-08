@@ -51,8 +51,18 @@ export function InjuryMethodologyButton({ className = '' }) {
 
                         <Term>These numbers are exact</Term>
                         <Detail>
-                            Weeks out, weeks listed, players affected, and times a player was started while ruled out.
-                            They are counts of what the report and the box scores actually say.
+                            Weeks missed, weeks listed, players affected, and times a player was started while
+                            unavailable. They are counts of what the report, the box scores and the weekly stats
+                            actually say.
+                            <br /><br />
+                            <strong className="text-text">Weeks missed</strong> is two things added together: weeks the
+                            official report ruled a player Out, and weeks he was on the roster, carried no designation
+                            and still took no part in a game. The second is mostly injured reserve, and it is routinely the
+                            larger of the two, so counting only the report would miss much of a roster&rsquo;s
+                            unavailability. The card splits the two so you can see which is which.
+                            <br /><br />
+                            A man who would not have started that week still costs nothing, sidelined or not; that is
+                            decided the same way for both.
                         </Detail>
 
                         <Term>These numbers are estimates</Term>
@@ -133,14 +143,13 @@ export function InjuryMethodologyButton({ className = '' }) {
 
                         <Term>Burden, and why it sets the league order</Term>
                         <Detail>
-                            Burden is every week a player was ruled out, weighted by what that player is worth, shown against
+                            Burden is every week a player was unavailable, weighted by what that player is worth, shown against
                             the league median &mdash; so one week without a star outweighs three without a bench player, and
                             2.0&times; is twice the typical team&rsquo;s. Counting raw weeks instead would call those the same
                             injury.
                             <br /><br />
                             Points lost would be the more direct measure of cost, but it only exists for players with enough
-                            healthy games, and how much of a roster that covers varies from team to team &mdash; one team can
-                            have a baseline for under half its weeks out while another has every one. Ordering by it would
+                            healthy games, and how much of a roster that covers varies from team to team. Ordering by it would
                             rank teams partly by how measurable their injuries happened to be, so burden sorts the table and
                             points lost stays on screen beside it.
                             <br /><br />

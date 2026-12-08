@@ -324,9 +324,13 @@ describe('weeks the player never took the field', () => {
         expect(byRoster[1].players[0].baselineGames).toBe(6);
     });
 
-    it('charges the undeflated baseline for the week he was ruled out', () => {
+    it('charges the undeflated baseline for every week he was unavailable', () => {
+        // Week 7 ruled Out at the full 20, plus the three weeks on injured
+        // reserve at 20 less the fill-in's 3. Deflated to 13.3 and with the
+        // reserve weeks unseen, the same season came to 13.3.
         expect(world(onIr(), { participationByWeek: participation(weeks, sidelined) })
-            .byRoster[1].productionLost).toBe(20);
+            .byRoster[1].productionLost).toBe(71);
+        expect(world(onIr()).byRoster[1].productionLost).toBe(13.3);
     });
 
     it('takes points as proof he played, whatever the participation list says', () => {
@@ -336,6 +340,54 @@ describe('weeks the player never took the field', () => {
             participationByWeek: participation(weeks, [...sidelined, [3, 'star']]),
         });
         expect(byRoster[1].players[0].baselineGames).toBe(6);
+    });
+
+    it('charges for a sidelined week, not just one the report ruled out', () => {
+        // The gap this left was bigger than what it caught: across this league
+        // 294 sidelined weeks against 196 ruled Out. Week 9 carries no
+        // designation at all, because a player on injured reserve stops being
+        // filed on the report.
+        const script = {};
+        for (let week = 1; week <= 6; week++) script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
+        script[7] = { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 } };
+        script[8] = { playerPoints: { star: 0, sub: 3 }, starters: ['sub'] };
+        const weeks = [1, 2, 3, 4, 5, 6, 7, 8];
+        const blind = world(script).byRoster[1];
+        // Blind to it, week 8 is a healthy zero: it is not charged, and it
+        // drags the baseline from 20 to 17.1 so week 7 undercharges too.
+        expect(blind).toMatchObject({ outWeeks: 1, sidelinedWeeks: 0, productionLost: 17.1 });
+        const seeing = world(script, { participationByWeek: participation(weeks, [[8, 'star']]) }).byRoster[1];
+        expect(seeing).toMatchObject({ outWeeks: 1, sidelinedWeeks: 1 });
+        expect(seeing.productionLost).toBe(37); // week 7's 20, plus week 8's 20 less the fill-in's 3
+    });
+
+    it('keeps a sidelined week out of the count of weeks the report ruled out', () => {
+        // "Weeks out" is an exact count of what the official report said, and
+        // the report said nothing in these weeks.
+        const script = {};
+        for (let week = 1; week <= 6; week++) script[week] = { playerPoints: { star: 20, sub: 3 }, starters: ['star'] };
+        script[7] = { designated: true, starters: ['star'], playerPoints: { star: 0, sub: 3 } };
+        script[8] = { playerPoints: { star: 0, sub: 3 }, starters: ['sub'] };
+        const { byRoster } = world(script, { participationByWeek: participation([1, 2, 3, 4, 5, 6, 7, 8], [[8, 'star']]) });
+        expect(byRoster[1].outWeeks).toBe(1);
+        expect(byRoster[1].sidelinedWeeks).toBe(1);
+    });
+
+    it('still charges nothing for a sidelined man who would not have started', () => {
+        // A backup quarterback on injured reserve behind a healthy starter
+        // costs the lineup nothing, and that is displace()'s call, not a
+        // reason to leave his absence unexamined.
+        const script = {};
+        for (let week = 1; week <= 6; week++) {
+            script[week] = { playerPoints: { star: 20, qb: 30, sub: 3 }, starters: ['qb', 'star'] };
+        }
+        script[7] = { designated: true, starters: ['qb', 'star'], playerPoints: { star: 20, qb: 30, sub: 3 } };
+        script[8] = { playerPoints: { star: 20, qb: 30, sub: 3 }, starters: ['qb', 'star'] };
+        const { byRoster } = world(script, {
+            participationByWeek: participation([1, 2, 3, 4, 5, 6, 7, 8], [[8, 'sub']]),
+            rosterPositions: ['QB', 'RB', 'BN'],
+        });
+        expect(byRoster[1].productionLost).toBe(0);
     });
 
     it('treats a week with no participation data as unknown, not as absent', () => {
@@ -416,11 +468,11 @@ describe('league ranking', () => {
             ];
             if (week > 1) injuriesByWeek[week] = { '00-0001': OUT };
         }
-        const { ranked, byRoster, medianOutWeeks } = summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: '2026' });
+        const { ranked, byRoster, medianWeeksMissed } = summarizeInjuryImpact({ seasonMatchups, injuriesByWeek, rosters, players, season: '2026' });
         expect(ranked[0].rosterId).toBe(1);
         expect(byRoster[1].rank).toBe(1);
         expect(byRoster[2].rank).toBe(2);
-        expect(medianOutWeeks).toBe(1);
+        expect(medianWeeksMissed).toBe(1);
     });
     it('weights out weeks by market value so a star outweighs a bench player', () => {
         const cheap = world(season({ outWeeks: [{}] }), { marketValues: { star: 100 } });

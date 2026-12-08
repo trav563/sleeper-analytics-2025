@@ -139,7 +139,7 @@ const MyTeamPage = () => {
             <InjuryImpact
                 summary={injuryImpact?.byRoster?.[roster?.roster_id]}
                 teamCount={rosters?.length}
-                medianOutWeeks={injuryImpact?.medianOutWeeks}
+                medianWeeksMissed={injuryImpact?.medianWeeksMissed}
                 valuesKnown={injuryImpact?.valuesKnown}
             />
 
