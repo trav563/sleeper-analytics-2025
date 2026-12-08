@@ -22,7 +22,7 @@ const METRICS = [
         note: 'ordered by weeks out weighted by what each player is worth',
     },
     {
-        key: 'outWeeks', label: 'Wks out',
+        key: 'outWeeks', label: 'Wks out', short: 'Wks',
         value: row => row.outWeeks,
         text: row => row.outWeeks,
         note: 'ordered by weeks a player was ruled out',
@@ -34,18 +34,29 @@ const METRICS = [
         note: 'ordered by how many players were hit',
     },
     {
-        key: 'points', label: 'Est. pts',
+        key: 'points', label: 'Est. pts', short: 'Pts',
         value: row => row.productionLost,
         text: row => (row.productionLost ? `−${row.productionLost.toFixed(1)}` : '—'),
         note: 'ordered by estimated points lost',
     },
+    {
+        // The two tiers are disjoint by construction, so adding them counts
+        // each game once — the same total the team page headlines.
+        key: 'losses', label: 'Losses',
+        value: row => row.gamesSwung.length + row.gamesPossiblySwung.length,
+        text: (row) => {
+            const swung = row.gamesSwung.length + row.gamesPossiblySwung.length;
+            return swung ? `${swung} of ${row.losses}` : '—';
+        },
+        note: 'ordered by losses injuries may explain',
+    },
 ];
 // The active metric takes the first slot, so the two columns a 375px row can
 // fit are always the metric being sorted by and the next one along. One width
-// for all four (every label is 52-58px and no value reaches 64px) keeps the row
+// for all five (every label is 52-58px and no value reaches 64px) keeps the row
 // the same shape whichever metric leads, so nothing shifts when the sort changes.
 const SLOT_WIDTH = 'w-16';
-const SLOTS = ['', '', 'hidden sm:block', 'hidden lg:block'];
+const SLOTS = ['', '', 'hidden sm:block', 'hidden lg:block', 'hidden xl:block'];
 
 const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) => {
     const { seasonMatchups, loading: matchupsLoading } = useSeasonMatchups(leagueId, currentWeek);
@@ -108,12 +119,20 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
             </p>
 
             <SegmentedTabs
-                tabs={sortable.map(m => ({ value: m.key, label: m.label }))}
+                tabs={sortable.map(m => ({
+                    value: m.key,
+                    // Five full labels overflow a 375px bar, and the selected one
+                    // ends up clipped at the edge. The column label under each
+                    // number still spells the metric out on the same screen.
+                    label: m.short
+                        ? <><span className="sm:hidden">{m.short}</span><span className="hidden sm:inline">{m.label}</span></>
+                        : m.label,
+                }))}
                 value={metric.key}
                 onChange={setSort}
                 label="Sort by"
                 panelId={listId}
-                className="mb-3 sm:max-w-md"
+                className="mb-3 sm:max-w-xl"
             />
 
             <ol id={listId} className="divide-y divide-line">
@@ -144,8 +163,9 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
             <p className="text-2xs text-text-dim mt-3">
                 Burden weights every week a player was ruled out by what that player is worth, against the league
                 median — so one week without a star outweighs three without a bench player. Weeks out and players
-                are exact counts; estimated points are modelled, and cover less of some rosters than others, which
-                is why burden, not points, is the default order. See how this works.
+                are exact counts. Estimated points and the losses injuries may explain are modelled, and depend on
+                how many healthy games there were to estimate from, which is why burden sets the default order.
+                See how this works.
             </p>
         </SectionCard>
     );
