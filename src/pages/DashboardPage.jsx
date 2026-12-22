@@ -48,16 +48,16 @@ const DashboardPage = () => {
     const isTimeTraveling = selectedWeek !== currentNFLWeek;
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-4 md:space-y-5">
             {/* Header */}
-            <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-line pb-5">
-                <div>
+            <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 md:border-b border-line md:pb-5">
+                <div className="sr-only md:not-sr-only">
                     <h1 className="font-display text-2xl md:text-3xl font-bold tracking-snug text-text">
                         League Dashboard
                     </h1>
                 </div>
-                <div className="grid grid-cols-[minmax(0,110px)_minmax(0,1fr)] md:flex gap-2">
-                    <label className="min-w-0 flex flex-col md:flex-row md:items-center gap-1 md:gap-2 bg-bg-2 px-2.5 py-1 rounded-md border border-line focus-within:ring-1 focus-within:ring-signal focus-within:border-signal">
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] md:flex gap-2">
+                    <label className="min-w-0 flex items-center gap-2 bg-bg-2 px-2.5 md:py-1 rounded-md border border-line focus-within:ring-1 focus-within:ring-signal focus-within:border-signal">
                         <span className="font-mono text-xs uppercase tracking-wider text-text-mute">Week</span>
                         <select
                             className="min-w-0 min-h-11 w-full md:w-auto bg-transparent text-sm font-semibold text-text border-none focus:ring-0 focus:outline-none cursor-pointer py-1 pr-6 tnum"
@@ -72,8 +72,8 @@ const DashboardPage = () => {
                             ))}
                         </select>
                     </label>
-                    <label className="min-w-0 flex flex-col md:flex-row md:items-center gap-1 md:gap-2 bg-bg-2 px-2.5 py-1 rounded-md border border-line focus-within:ring-1 focus-within:ring-signal focus-within:border-signal">
-                        <span className="font-mono text-xs uppercase tracking-wider text-text-mute">View as</span>
+                    <label className="min-w-0 flex items-center gap-2 bg-bg-2 px-2.5 md:py-1 rounded-md border border-line focus-within:ring-1 focus-within:ring-signal focus-within:border-signal">
+                        <span className="hidden md:inline font-mono text-xs uppercase tracking-wider text-text-mute">View as</span>
                         <select
                             className="min-w-0 min-h-11 w-full md:w-auto bg-transparent text-sm font-semibold text-text border-none focus:ring-0 focus:outline-none cursor-pointer py-1 pr-6"
                             aria-label="View as team"

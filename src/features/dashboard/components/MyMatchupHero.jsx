@@ -151,7 +151,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
 
     return (
         <section
-            className="w-full text-left rounded-xl border border-line p-5 md:p-6 shadow-card relative overflow-hidden transition-colors duration-fast hover:border-line-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal"
+            className="w-full text-left rounded-xl border border-line p-4 md:p-6 shadow-card relative overflow-hidden transition-colors duration-fast hover:border-line-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal"
             style={{
                 background: `
                     radial-gradient(circle at 10% 0%, oklch(62% 0.18 ${myHue} / 0.32), transparent 55%),
@@ -177,7 +177,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                         </span>
                     )}
                 </div>
-                <div className="font-mono text-xs uppercase tracking-wider text-text-dim">
+                <div className={`font-mono text-xs uppercase tracking-wider text-text-dim ${status === 'Final' ? 'hidden md:block' : ''}`}>
                     {anyLive && liveTime && <><span className="text-text-dim tnum">{liveTime}</span> · </>}
                     {remainingMine == null ? 'Players remaining unavailable' : <><span className="tnum">{remainingMine}</span> players left</>}
                 </div>
@@ -185,7 +185,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                 {oppMatchup && <WinProbabilityBadge probability={winProb} outcome={outcome} />}
             </div>
 
-            <Link to={`/league/${league?.league_id}/matchup/${week}?roster=${myRoster?.roster_id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-signal mb-2">View Week {week} matchup</Link>
+            <Link to={`/league/${league?.league_id}/matchup/${week}?roster=${myRoster?.roster_id}`} className="hidden md:inline-flex min-h-11 items-center text-sm font-semibold text-signal mb-2">View Week {week} matchup</Link>
             {/* Teams + center pod */}
             <div className={oppMatchup ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 md:gap-6 items-center' : ''}>
                 <TeamSide ownTeam={ownTeam} recordsLoading={recordsLoading} recordsError={recordsError} record={records.find(r => r.rosterId === myRoster?.roster_id)} league={league} navigate={navigate}
@@ -223,7 +223,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                     <p className="text-xs text-text-mute mt-3">Game clock update delayed; estimates use the last available clock.</p>
                 )}
                 {/* Win-prob bar */}
-            {oppMatchup && <div className="mt-5 h-1.5 rounded-full overflow-hidden bg-bg-3">
+            {oppMatchup && <div className={`mt-5 h-1.5 rounded-full overflow-hidden bg-bg-3 ${outcome ? 'hidden md:block' : ''}`}>
                 <div
                     className="h-full transition-[width] duration-base"
                     style={{
@@ -232,6 +232,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                     }}
                 />
             </div>}
+            <Link to={`/league/${league?.league_id}/matchup/${week}?roster=${myRoster?.roster_id}`} className="md:hidden flex min-h-11 items-center justify-center -mb-3 mt-2 text-sm font-semibold text-signal">Full matchup</Link>
         </section>
     );
 };
