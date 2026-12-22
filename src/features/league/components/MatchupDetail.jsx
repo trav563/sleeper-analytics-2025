@@ -1,7 +1,7 @@
 import { leagueRecords } from '../../../utils/leagueRecords';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { displayTeamName, avatarUrl } from '../../../utils/nflData';
 import { findOpponent, headToHeadGames, noOpponentLabel } from '../../../utils/findOpponent';
@@ -15,6 +15,7 @@ import { useGameLiveDetails } from '../../dashboard/hooks/useGameLiveDetails';
 import { useWeekProjections } from '../hooks/useWeekProjections';
 import { useWinProbabilitySamples } from '../hooks/useWinProbabilityHistory';
 import { matchupProbabilityPoints } from '../../../lib/winProbabilityHistory';
+import { slotLabel } from '../../../utils/slotLabel';
 import { fetchLeagueRosters } from '../../../utils/sleeper';
 import { useSeasonMatchups } from '../../analytics/hooks/useSeasonMatchups';
 import { matchupStatus, remainingStarters } from '../../../lib/matchupStatus';
@@ -33,14 +34,23 @@ const bucketStarter = (m, idx, players, gameStatuses) => {
     return { status: phase, live: phase === 'LIVE' };
 };
 
+const TABS = [
+    { value: 'side', label: 'Side by side' },
+    { value: 'box', label: 'Box score' },
+    { value: 'history', label: 'History' },
+];
+
 const orderedPositions = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'K', 'DEF'];
 
 /* ---------- main component ---------- */
 const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, isHistoricalSeason, onWeekChange, viewMatchups, seasonMatchups, selectedRosterId, onSelectRoster, completedWeek = 0, ownTeam = false, recordsLoading = false, recordsError = null }) => {
     const navigate = useNavigate();
     const records = leagueRecords(rosters, seasonMatchups, league);
+    const shortRecord = id => { const r = !recordsLoading && !recordsError && records.find(t => t.rosterId === id); return r?.complete ? r.record : '—'; };
     const recordLabel = id => { if (recordsLoading) return 'Record loading…'; if (recordsError) return 'Record unavailable'; const r = records.find(t => t.rosterId === id); return `${r?.complete ? r.record : '—'} · through W${r?.throughWeek ?? 0}`; };
-    const [tab, setTab] = useState('side');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tab = TABS.some(t => t.value === searchParams.get('tab')) ? searchParams.get('tab') : 'side';
+    const setTab = next => setSearchParams(prev => { const p = new URLSearchParams(prev); p.set('tab', next); return p; }, { replace: true });
 
     const { details: liveDetails, error: gameError } = useGameLiveDetails(week, league?.season);
     const gameStatuses = useMemo(() => {
@@ -177,6 +187,19 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
         });
     }, [myMatchup, oppMatchup, players, gameStatuses, slotLabels, projections]);
 
+    /* Everyone who didn't start, best score first. Taxi and IR can't be started. */
+    const benchRows = useMemo(() => {
+        const bench = (matchup, roster) => {
+            const skip = new Set([...(matchup?.starters || []), ...(roster?.taxi || []), ...(roster?.reserve || [])]);
+            return (matchup?.players || []).filter(id => !skip.has(id) && players?.[id]).map(id => ({
+                name: `${players[id].first_name} ${players[id].last_name}`, team: players[id].team,
+                pts: matchup.players_points?.[id] ?? 0, status: players[id].position, pid: id, proj: projections[id],
+            })).sort((a, b) => b.pts - a.pts || (b.proj || 0) - (a.proj || 0));
+        };
+        const mine = bench(myMatchup, myRoster), theirs = bench(oppMatchup, oppRoster);
+        return Array.from({ length: Math.max(mine.length, theirs.length) }, (_, i) => [mine[i], theirs[i]]);
+    }, [myMatchup, oppMatchup, myRoster, oppRoster, players, projections]);
+
     /* No matchup found */
     if (!myMatchup) {
         return (
@@ -233,9 +256,9 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
     const weekOptions = Array.from({ length: 18 }, (_, i) => i + 1);
 
     return (
-        <section className="space-y-5 pb-10">
+        <section className="space-y-4 md:space-y-5 md:pb-10">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-                <Back onClick={() => navigate(-1)} />
+                <div className="hidden md:block"><Back onClick={() => navigate(-1)} /></div>
                 {onWeekChange && (
                     <label className="inline-flex items-center gap-2 bg-bg-2 px-2.5 py-1 rounded-md border border-line">
                         <span className="font-mono text-xs uppercase tracking-wider text-text-mute">Week</span>
@@ -257,7 +280,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
             {/* Matchup picker — horizontal scroll of all pairs this week */}
             {matchupPairs.length > 1 && (
                 <div className="space-y-2">
-                    <div className="font-mono text-xs uppercase tracking-wider text-text-mute">
+                    <div className="hidden md:block font-mono text-xs uppercase tracking-wider text-text-mute">
                         Week <span className="tnum text-text-dim">{week}</span> · {matchupPairs.length} matchups
                     </div>
                     <div
@@ -300,7 +323,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
 
             {/* Hero ribbon */}
             <header
-                className="rounded-xl border border-line p-5 md:p-6 shadow-card"
+                className="rounded-xl border border-line p-4 md:p-6 shadow-card"
                 style={{
                     background: `
                         radial-gradient(circle at 10% 0%, oklch(62% 0.18 ${myHue} / 0.25), transparent 50%),
@@ -325,7 +348,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                             </span>
                         )}
                     </div>
-                    <div className="font-mono text-xs uppercase tracking-wider text-text-dim">
+                    <div className={`font-mono text-xs uppercase tracking-wider text-text-dim ${status === 'Final' ? 'hidden md:block' : ''}`}>
                         {remainingMine == null ? 'Players remaining unavailable' : <><span className="tnum">{remainingMine}</span> of <span className="tnum">{totalSlots}</span> players remaining</>}
                     </div>
                     </div>
@@ -349,7 +372,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                         </button>
                         <div className="min-w-0 w-full md:w-auto">
                             <div className="font-mono text-xs uppercase tracking-wider text-text-dim">
-                                {recordLabel(myRoster?.roster_id)} · {ownTeam ? 'You' : 'Viewing'}
+                                <span className="md:hidden">{shortRecord(myRoster?.roster_id)}</span><span className="hidden md:inline">{recordLabel(myRoster?.roster_id)} · {ownTeam ? 'You' : 'Viewing'}</span>
                             </div>
                             <button
                                 type="button"
@@ -389,7 +412,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                         </button>
                         <div className="min-w-0 w-full md:w-auto">
                             <div className="font-mono text-xs uppercase tracking-wider text-text-dim">
-                                {recordLabel(oppRoster?.roster_id)} · Opp
+                                <span className="md:hidden">{shortRecord(oppRoster?.roster_id)}</span><span className="hidden md:inline">{recordLabel(oppRoster?.roster_id)} · Opp</span>
                             </div>
                             <button
                                 type="button"
@@ -430,7 +453,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                     <p className="text-xs text-text-mute mt-3">Game clock update delayed; estimates use the last available clock.</p>
                 )}
                 {/* Win-prob bar */}
-                <div className="mt-5 h-1.5 rounded-full overflow-hidden bg-bg-3">
+                <div className={`mt-5 h-1.5 rounded-full overflow-hidden bg-bg-3 ${outcome ? 'hidden md:block' : ''}`}>
                     <div
                         className="h-full"
                         style={{
@@ -447,7 +470,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                 <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
                     {positionRows.map((row) => (
                         <div key={row.slotIndex} className="grid grid-cols-[72px_1fr] gap-3 items-center px-4 py-3 border-b border-line last:border-0">
-                            <span className="font-mono text-xs font-bold tracking-wider uppercase text-signal">{row.slot}</span>
+                            <span className="font-mono text-xs font-bold tracking-wider uppercase text-signal">{slotLabel(row.slot)}</span>
                             <PlayerCell side="opp" player={row.me} navigate={navigate} leagueId={league?.league_id} />
                         </div>
                     ))}
@@ -456,11 +479,8 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
 
             {/* Tabs */}
             {oppMatchup && <SegmentedTabs
-                tabs={[
-                    { value: 'side', label: 'Side by Side' },
-                    { value: 'box', label: 'Box Score' },
-                    { value: 'history', label: 'History' },
-                ]}
+                label="Matchup view"
+                tabs={TABS}
                 value={tab}
                 onChange={setTab}
                 className="max-w-md"
@@ -477,12 +497,12 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                                 return (
                                     <div
                                         key={row.slotIndex}
-                                        className="grid grid-cols-[1fr_60px_1fr] gap-2 md:gap-4 items-center px-4 py-3 border-b border-line last:border-0"
+                                        className="grid grid-cols-[minmax(0,1fr)_44px_minmax(0,1fr)] md:grid-cols-[1fr_60px_1fr] gap-2 md:gap-4 items-center px-3 md:px-4 py-3 border-b border-line last:border-0"
                                     >
                                         <PlayerCell side="me" player={row.me} winning={meWin} navigate={navigate} leagueId={league?.league_id} />
                                         <div className="text-center">
-                                            <div className="font-mono text-xs font-bold tracking-wider uppercase text-signal bg-signal/15 px-2 py-0.5 rounded-sm inline-block">
-                                                {row.slot}
+                                            <div className="font-mono text-xs font-bold tracking-wider uppercase text-signal bg-signal/15 px-1 md:px-2 py-0.5 rounded-sm inline-block">
+                                                {slotLabel(row.slot)}
                                             </div>
                                             <div className={`font-mono text-xs font-bold tnum mt-1 ${meWin ? 'text-good' : oppWin ? 'text-bad' : 'text-text-mute'}`}>
                                                 {meWin ? '+' : oppWin ? '−' : ''}
@@ -494,19 +514,31 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                                 );
                             })}
                         </div>
+                        {benchRows.length > 0 && (
+                            <details className="md:hidden border-t border-line">
+                                <summary className="flex items-center min-h-12 px-4 text-sm font-semibold cursor-pointer">Bench</summary>
+                                {benchRows.map(([mine, theirs], i) => (
+                                    <div key={i} className="grid grid-cols-2 gap-6 items-center px-3 py-3 border-t border-line">
+                                        {mine ? <PlayerCell side="me" player={mine} navigate={navigate} leagueId={league?.league_id} /> : <span />}
+                                        {theirs && <PlayerCell side="opp" player={theirs} navigate={navigate} leagueId={league?.league_id} />}
+                                    </div>
+                                ))}
+                            </details>
+                        )}
                     </section>
 
-                    {/* Side rail */}
-                    <aside className="space-y-4 min-w-0">
-                        <SectionShell title="Totals">
+                    {/* Side rail. On phones the totals repeat the header above, and a
+                        recorded win-probability trend moves up before the lineups. */}
+                    <aside className="contents lg:block lg:space-y-4 min-w-0">
+                        <div className="hidden lg:block"><SectionShell title="Totals">
                             <div className="grid grid-cols-3 gap-3 text-center">
                                 <Stat label="Current" value={`${myScore.toFixed(1)} – ${oppScore.toFixed(1)}`} />
                                 <Stat label={myProjection.isFinal && oppProjection.isFinal ? "Final" : "Est. final"} value={`${formatProjection(myProjFinal)} – ${formatProjection(oppProjFinal)}`} />
                                 <Stat label={marginLabel} value={(marginValue > 0 ? '+' : '') + margin} tone={marginTone} />
                             </div>
-                        </SectionShell>
+                        </SectionShell></div>
 
-                        <SectionShell
+                        <div className={probabilityPoints.length > 1 ? 'order-first lg:order-none' : ''}><SectionShell
                             title="Win Probability"
                             sub="Recorded trend"
                         >
@@ -524,15 +556,32 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                                 myHue={myHue}
                                 oppHue={oppHue}
                             />
-                        </SectionShell>
+                        </SectionShell></div>
                     </aside>
                 </div>
             )}
 
             {oppMatchup && tab === 'box' && (
-                <section className="bg-bg-1 rounded-xl border border-line p-5 shadow-card">
+                <section className="bg-bg-1 rounded-xl border border-line p-4 md:p-5 shadow-card">
                     <header className="font-display text-md font-semibold text-text mb-3">Box Score</header>
-                    <div className="overflow-x-auto">
+                    <div className="md:hidden">
+                        <div className="grid grid-cols-[36px_minmax(0,1fr)_48px_48px] gap-2 pb-2 text-xs text-text-dim text-right"><span className="col-start-3">Proj</span><span>Pts</span></div>
+                        {positionRows.map(row => (
+                            <div key={row.slotIndex} className="grid grid-cols-[36px_minmax(0,1fr)] gap-2 py-2 border-t border-line">
+                                <span className="font-mono text-xs font-bold text-signal pt-0.5">{slotLabel(row.slot)}</span>
+                                <div className="space-y-1">
+                                    {[[row.me, row.opp], [row.opp, row.me]].map(([p, other], side) => (
+                                        <div key={side} className="grid grid-cols-[minmax(0,1fr)_48px_48px] gap-2 text-sm">
+                                            <span className={`truncate ${side ? 'text-text-dim' : 'text-text'}`}>{p?.name || 'Empty'}</span>
+                                            <span className="tnum text-right text-text-mute">{formatProjection(p?.proj)}</span>
+                                            <span className={`tnum text-right font-semibold ${(p?.pts || 0) > (other?.pts || 0) ? 'text-good' : 'text-text'}`}>{(p?.pts || 0).toFixed(1)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="font-mono text-xs uppercase tracking-wider text-text-mute bg-bg-2 text-left">
@@ -549,7 +598,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                             <tbody>
                                 {positionRows.map((row) => (
                                     <tr key={row.slotIndex} className="border-b border-line/60 last:border-0">
-                                        <td className="px-2 py-2 font-mono text-xs uppercase tracking-wider text-signal">{row.slot}</td>
+                                        <td className="px-2 py-2 font-mono text-xs uppercase tracking-wider text-signal">{slotLabel(row.slot)}</td>
                                         <td className="px-2 py-2 text-text truncate">{row.me?.name || '—'}</td>
                                         <td className="px-2 py-2 text-right tnum text-text-mute">
                                             {formatProjection(row.me?.proj)}
@@ -631,7 +680,7 @@ const Back = ({ onClick }) => (
         onClick={onClick}
         className="inline-flex items-center gap-1.5 text-text-dim hover:text-signal text-xs font-mono uppercase tracking-wider transition-colors duration-fast"
     >
-        <ArrowLeft className="w-3.5 h-3.5" /> Dashboard
+        <ArrowLeft className="w-3.5 h-3.5" /> Back
     </button>
 );
 
@@ -639,18 +688,21 @@ const PlayerCell = ({ side, player, winning, navigate, leagueId }) => {
     if (!player) {
         return <div className={`text-${side === 'me' ? 'right' : 'left'} text-text-mute text-sm italic`}>Empty</div>;
     }
+    // Phones give each side about 130px, so the short name gets its own line.
+    const [first, ...last] = player.name.split(' ');
     return (
         <button
             type="button"
             onClick={() => navigate(`/league/${leagueId}/player/${player.pid}`)}
-            className={`min-w-0 w-full flex items-center gap-2 ${side === 'me' ? 'flex-row-reverse text-right' : 'text-left'} group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal rounded-sm`}
+            className={`min-w-0 w-full flex flex-wrap md:flex-nowrap items-center gap-2 ${side === 'me' ? 'flex-row-reverse text-right' : 'text-left'} group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal rounded-sm`}
         >
+            <span className="md:hidden basis-full text-sm font-semibold text-text truncate">{first[0]}. {last.join(' ')}</span>
             <PlayerHeadshot playerId={player.pid} name={player.name} size={32} />
             <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-text truncate group-hover:text-signal transition-colors duration-fast">
+            <div className="hidden md:block text-sm font-semibold text-text truncate group-hover:text-signal transition-colors duration-fast">
                 {player.name}
             </div>
-            <div className={`font-mono text-xs uppercase tracking-wider ${player.live ? 'text-signal-2' : 'text-text-mute'}`}>
+            <div className={`font-mono text-xs uppercase tracking-wider truncate ${player.live ? 'text-signal-2' : 'text-text-mute'}`}>
                 {player.live && '● '}{player.team || '—'} · {player.status}
             </div>
             <div className={`tnum text-lg font-extrabold tracking-tight mt-0.5 ${winning ? 'text-good' : 'text-text'}`}>

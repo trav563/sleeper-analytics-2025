@@ -19,11 +19,12 @@ const MatchupPage = () => {
     const requestedRoster = Number(searchParams.get('roster'));
     const selectedRosterId = rosters?.some(r => r.roster_id === requestedRoster) ? requestedRoster : roster?.roster_id;
     useEffect(() => { selectWeek(week); }, [week, selectWeek]);
+    const tabParam = searchParams.get('tab') ? `&tab=${encodeURIComponent(searchParams.get('tab'))}` : '';
     const handleWeekChange = next => {
-        if (validWeek(next)) navigate(`/league/${leagueId}/matchup/${Number(next)}?roster=${selectedRosterId}`);
+        if (validWeek(next)) navigate(`/league/${leagueId}/matchup/${Number(next)}?roster=${selectedRosterId}${tabParam}`);
     };
     const handleRosterChange = id => {
-        navigate(`/league/${leagueId}/matchup/${week}?roster=${id}`);
+        navigate(`/league/${leagueId}/matchup/${week}?roster=${id}${tabParam}`);
     };
     const { data, isLoading, error, refetch } = useQuery({
         queryKey: ['leagueMatchups', leagueId, week],
