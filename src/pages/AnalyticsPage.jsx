@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useOutletContext, useParams } from 'react-router-dom';
+import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import PowerRankings from '../features/analytics/components/PowerRankings';
 import TrueStandings from '../features/analytics/components/TrueStandings';
 import TeamRadar from '../features/analytics/components/TeamRadar';
@@ -8,9 +9,23 @@ import InjuryLuck from '../features/analytics/components/InjuryLuck';
 import { displayTeamName } from '../utils/nflData';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
 
+/** Phones show one of these at a time; Rivalries has its own place in the League tabs. */
+const PHONE_TABS = [
+    { value: 'power', label: 'Power' },
+    { value: 'record', label: 'True record' },
+    { value: 'compare', label: 'Compare' },
+    { value: 'injuries', label: 'Injuries' },
+];
+
 const AnalyticsPage = () => {
     const { leagueId } = useParams();
     const { league, rosters, users, players, user, currentWeek } = useOutletContext();
+
+    const [searchParams, setSearchParams] = useSearchParams();
+    const showAll = useMediaQuery('(min-width: 768px)');
+    const requested = searchParams.get('tab');
+    const tab = requested === 'rivalries' || PHONE_TABS.some(t => t.value === requested) ? requested : 'power';
+    const show = name => showAll || tab === name;
 
     const [chosenRosterId, setSelectedRosterId] = useState(null);
     const selectedRosterId = rosters?.some(r => r.roster_id === chosenRosterId) ? chosenRosterId : (rosters?.find(r => r.owner_id === user?.user_id) || rosters?.[0])?.roster_id;
@@ -77,21 +92,23 @@ const AnalyticsPage = () => {
 
     return (
         <div className="space-y-6">
-            <PowerRankings league={league}
+            {!showAll && tab !== 'rivalries' && <SegmentedTabs label="Analytics" tabs={PHONE_TABS} value={tab} onChange={next => setSearchParams({ tab: next }, { replace: true })} />}
+
+            {show('power') && <PowerRankings league={league}
                 leagueId={leagueId}
                 currentWeek={currentWeek}
                 rosters={rosters}
                 users={users}
-            />
+            />}
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <TrueStandings league={league}
+            {(show('record') || show('compare')) && <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {show('record') && <TrueStandings league={league}
                     leagueId={leagueId}
                     currentWeek={currentWeek}
                     rosters={rosters}
                     users={users}
-                />
-                <TeamRadar
+                />}
+                {show('compare') && <TeamRadar
                     leagueId={leagueId}
                     currentWeek={currentWeek}
                     rosters={rosters}
@@ -101,26 +118,26 @@ const AnalyticsPage = () => {
                     opponentTeamName={comparisonMode === 'h2h' ? displayTeamName(opponentUser, opponentRosterId) : null}
                     users={users}
                     headerExtras={positionalControls}
-                />
-            </div>
+                />}
+            </div>}
 
-            <InjuryLuck
+            {show('injuries') && <InjuryLuck
                 league={league}
                 leagueId={leagueId}
                 currentWeek={currentWeek}
                 rosters={rosters}
                 users={users}
                 players={players}
-            />
+            />}
 
-            <RivalryMatrix
+            {show('rivalries') && <RivalryMatrix
                 currentUserId={user?.user_id}
                 users={users}
                 selectedUser1Id={selectedUser?.user_id}
                 selectedUser2Id={comparisonMode === 'h2h' ? opponentUser?.user_id : null}
                 leagueId={leagueId}
                 leagueName={league?.name}
-            />
+            />}
         </div>
     );
 };
