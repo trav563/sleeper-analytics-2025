@@ -43,12 +43,6 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
         return rankings; // power = already by currentRank
     }, [rankings, tab]);
 
-    /* Top-3 podium for mobile. */
-    const podium = useMemo(() => {
-        if (sortedRows.length < 3) return [];
-        return [sortedRows[1], sortedRows[0], sortedRows[2]]; // visual order: 2nd, 1st, 3rd
-    }, [sortedRows]);
-
     /* Movers · this week */
     const movers = useMemo(() => {
         return [...rankings]
@@ -96,16 +90,11 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
     }
 
     return (
-        <section className="space-y-5 pb-12">
+        <section className="space-y-4 md:space-y-5 md:pb-12">
             {/* Header */}
             <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div>
-                    <div className="font-mono text-2xs uppercase tracking-wider text-text-mute font-bold">
-                        Records through completed week <span className="tnum text-text-dim">{rankings[0]?.throughWeek ?? week}</span>
-                    </div>
-                    <h1 className="mt-1 font-display text-2xl md:text-3xl font-extrabold tracking-snug text-text">
-                        {league?.name || 'Standings'}
-                    </h1>
+                <div className="hidden md:block font-mono text-2xs uppercase tracking-wider text-text-mute font-bold">
+                    Records through completed week <span className="tnum text-text-dim">{rankings[0]?.throughWeek ?? week}</span>
                 </div>
                 <SegmentedTabs
                     tabs={[
@@ -116,45 +105,9 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
                     ]}
                     value={tab}
                     onChange={setTab}
-                    className="max-w-md"
+                    className="md:max-w-md"
                 />
             </header>
-
-            {/* Mobile podium (top 3) */}
-            {podium.length === 3 && (
-                <div className="lg:hidden grid grid-cols-3 gap-2 items-end">
-                    {podium.map((p, i) => {
-                        const realRank = [2, 1, 3][i];
-                        const isWinner = realRank === 1;
-                        return (
-                            <button
-                                key={p.rosterId}
-                                type="button"
-                                onClick={() => navigate(`/league/${league.league_id}/team/${p.rosterId}`)}
-                                className={`p-3 rounded-xl border text-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal ${
-                                    isWinner
-                                        ? 'bg-bg-1 border-signal -translate-y-2'
-                                        : 'bg-bg-1 border-line'
-                                }`}
-                                style={isWinner ? { boxShadow: '0 0 24px rgba(245,179,1,0.18)' } : undefined}
-                            >
-                                <div
-                                    className={`tnum font-display text-xl font-extrabold mb-1 ${
-                                        realRank === 1 ? 'text-signal' : realRank === 2 ? 'text-text' : 'text-signal-2'
-                                    }`}
-                                >
-                                    #{realRank}
-                                </div>
-                                <Pip seed={p.rosterId} name={p.name} size={36} ring={isWinner} className="mx-auto" />
-                                <div className="text-xs font-semibold text-text mt-2 truncate">{p.name}</div>
-                                <div className="font-mono text-2xs uppercase tracking-wider text-text-mute mt-0.5 tnum">
-                                    {p.record}
-                                </div>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
 
             {/* Two-col body */}
             <div className="grid lg:grid-cols-[1.4fr_1fr] gap-4">
