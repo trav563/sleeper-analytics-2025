@@ -108,6 +108,9 @@ export function firstWeekToSimulate(teams, currentWeek) {
     return maxGamesPlayed >= currentWeek ? currentWeek + 1 : currentWeek;
 }
 
+/** Games were played and none are left: final standings, even when the NFL is in its offseason. */
+export const isRegularSeasonOver = (teams, weeksLeft) => weeksLeft.length === 0 && teams.some(t => t.gamesPlayed);
+
 /**
  * Pure in-season Monte Carlo: returns { rosterId: playoffAppearances } over
  * `simulations` runs. Deterministic for a given seedString.
@@ -248,10 +251,11 @@ export function usePlayoffOdds(league, rosters, currentWeek, marketValues, seaso
                     weeksToSimulate.push(w);
                 }
 
+                const seasonOver = isRegularSeasonOver(teams, weeksToSimulate);
                 const isOffseasonState = seasonType === 'off' || seasonType === 'pre' || teams.every(t => !t.gamesPlayed);
 
                 // --- OFFSEASON PROJECTION ---
-                if (isOffseasonState) {
+                if (isOffseasonState && !seasonOver) {
                     const prevStatsByOwner = {};
                     if (prevSeasonRosters && prevSeasonRosters.length > 0) {
                         prevSeasonRosters.forEach(r => {
@@ -342,7 +346,7 @@ export function usePlayoffOdds(league, rosters, currentWeek, marketValues, seaso
                 }
 
                 // --- REGULAR SEASON OVER (real records exist) ---
-                if (weeksToSimulate.length === 0) {
+                if (seasonOver) {
                     const sorted = [...teams].sort((a, b) => {
                         const aWins = a.currentWins + a.currentTies / 2, bWins = b.currentWins + b.currentTies / 2;
                         if (aWins !== bWins) return bWins - aWins;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { simulateInSeasonOdds, firstWeekToSimulate, applySimulatedWeek } from './usePlayoffOdds';
+import { simulateInSeasonOdds, isRegularSeasonOver, firstWeekToSimulate, applySimulatedWeek } from './usePlayoffOdds';
 import { computeWinProbability } from '../../../lib/winProbability';
 
 const team = (rosterId, ppg, { wins = 0, fpts = 0, gamesPlayed = 0 } = {}) => ({
@@ -101,5 +101,15 @@ describe('firstWeekToSimulate', () => {
     it('skips the current week once records already include it', () => {
         const teams = [team(1, 100, { gamesPlayed: 6 }), team(2, 100, { gamesPlayed: 6 })];
         expect(firstWeekToSimulate(teams, 6)).toBe(7);
+    });
+});
+
+describe('isRegularSeasonOver', () => {
+    it('is true once games were played and no weeks remain, whatever the NFL calendar says', () => {
+        expect(isRegularSeasonOver([{ gamesPlayed: 14 }, { gamesPlayed: 14 }], [])).toBe(true);
+    });
+    it('is false before any games and while weeks remain', () => {
+        expect(isRegularSeasonOver([{ gamesPlayed: 0 }], [])).toBe(false);
+        expect(isRegularSeasonOver([{ gamesPlayed: 3 }], [4, 5])).toBe(false);
     });
 });
