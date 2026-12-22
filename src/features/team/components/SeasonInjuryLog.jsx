@@ -38,9 +38,13 @@ const describeCell = (week, cell) => {
     return detail ? `${base} (${detail})` : base;
 };
 
+// Tapping the strip spells out the weeks: hover titles never show on a phone.
 function WeekStrip({ weeks, row }) {
+    const notable = weeks.filter(week => row.weeks[week] && ![CELL.CLEAR, CELL.OFF_ROSTER].includes(row.weeks[week].cell));
     return (
-        <div className="flex gap-px" role="img" aria-label={`Week by week availability for ${row.name}`}>
+        <details>
+        <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer max-md:min-h-11 flex items-center">
+        <div className="flex-1 flex gap-px" role="img" aria-label={`Week by week availability for ${row.name}`}>
             {weeks.map(week => {
                 const cell = row.weeks[week] || { cell: CELL.OFF_ROSTER };
                 return (
@@ -52,6 +56,11 @@ function WeekStrip({ weeks, row }) {
                 );
             })}
         </div>
+        </summary>
+        <ul className="mb-2 space-y-1 text-xs text-text-dim">
+            {notable.map(week => <li key={week}>{describeCell(week, row.weeks[week])}</li>)}
+        </ul>
+        </details>
     );
 }
 

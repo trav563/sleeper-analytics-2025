@@ -149,6 +149,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
     // haven't scored yet (rookies always start here).
     const isEmpty = chartData.length === 0;
     const noDraftYet = !picks || picks.length === 0;
+    const noPicks = !noDraftYet && !picks.some(p => p.roster_id === selectedRosterId);
 
     if (loadingDraft || loadingStats || loadingHistory) {
         return (
@@ -160,13 +161,17 @@ const GMPerformance = ({ league, players, users, rosters }) => {
 
     const CustomShape = (props) => {
         const { cx, cy, fill, payload, onMouseEnter, onMouseLeave } = props;
+        const dot = payload.isOnTeam ? { r: 6, fill, stroke: 'none' } : { r: 5, fill: 'transparent', stroke: fill, strokeWidth: 2 };
         const handleMouseEnter = (e) => onMouseEnter && onMouseEnter({ ...props, cx, cy }, e);
         const handleMouseLeave = (e) => onMouseLeave && onMouseLeave(e);
 
-        if (payload.isOnTeam) {
-            return <circle cx={cx} cy={cy} r={6} fill={fill} stroke="none" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ cursor: 'pointer' }} />;
-        }
-        return <circle cx={cx} cy={cy} r={5} fill="transparent" stroke={fill} strokeWidth={2} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ cursor: 'pointer' }} />;
+        // The invisible ring gives fingers something bigger than the dot to hit.
+        return (
+            <g onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ cursor: 'pointer' }}>
+                <circle cx={cx} cy={cy} r={14} fill="transparent" />
+                <circle cx={cx} cy={cy} {...dot} />
+            </g>
+        );
     };
 
     return (
@@ -184,7 +189,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
 
                 <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
                     <select
-                        className="bg-bg-2 border border-line text-text rounded-md px-3 min-h-[40px] text-sm focus:outline-none focus:ring-1 focus:ring-signal focus:border-signal transition-colors duration-fast"
+                        className="bg-bg-2 border border-line text-text rounded-md px-3 min-h-11 text-sm focus:outline-none focus:ring-1 focus:ring-signal focus:border-signal transition-colors duration-fast"
                         value={selectedSeason || ''}
                         onChange={(e) => setSelectedSeason(e.target.value)}
                         disabled={loadingHistory}
@@ -198,7 +203,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                     </select>
 
                     <select
-                        className="bg-bg-2 border border-line text-text rounded-md px-3 min-h-[40px] text-sm focus:outline-none focus:ring-1 focus:ring-signal focus:border-signal transition-colors duration-fast md:w-64"
+                        className="bg-bg-2 border border-line text-text rounded-md px-3 min-h-11 text-sm focus:outline-none focus:ring-1 focus:ring-signal focus:border-signal transition-colors duration-fast md:w-64"
                         value={selectedRosterId || ''}
                         onChange={(e) => setSelectedRosterId(Number(e.target.value))}
                     >
@@ -211,7 +216,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                 </div>
             </div>
 
-            <section className="bg-bg-1 rounded-xl border border-line p-5 shadow-card relative">
+            <section className="bg-bg-1 rounded-xl border border-line p-4 md:p-5 shadow-card relative">
                 <div className="flex items-center gap-3 mb-5">
                     {selectedOwner?.avatar ? (
                         <img
@@ -240,17 +245,18 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                     <div className="text-center p-12 space-y-3">
                         <TrendingUp className="w-10 h-10 text-text-mute mx-auto" aria-hidden="true" />
                         <h3 className="font-display text-lg font-semibold text-text">
-                            {noDraftYet ? `No ${selectedSeason} Draft Yet` : `No ROI Yet for the ${selectedSeason} Class`}
+                            {noDraftYet ? `No ${selectedSeason} Draft Yet` : noPicks ? `No ${selectedSeason} Picks` : `No ROI Yet for the ${selectedSeason} Class`}
                         </h3>
                         <p className="text-sm text-text-dim max-w-md mx-auto">
                             {noDraftYet
                                 ? `This season doesn't have a completed draft on record, so there are no picks to grade.`
+                                : noPicks ? 'This team made no picks in that draft. Choose another class or team.'
                                 : `Draft ROI compares each pick against the points it went on to score. The ${selectedSeason} class has no completed-game production yet — check back after the week is complete.`}
                         </p>
                     </div>
                 ) : (
-                <div className="h-96 w-full relative">
-                    <ResponsiveContainer width="100%" height="100%">
+                <div className="md:h-96 w-full relative">
+                    <div className="h-80 md:h-96 -mx-3 md:mx-0"><ResponsiveContainer width="100%" height="100%">
                         <ComposedChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke={theme.color.lineStrong} vertical={false} />
                             <XAxis
@@ -276,6 +282,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                                 stroke="none"
                                 fill={theme.color.good}
                                 fillOpacity={0.06}
+                                activeDot={false}
                                 isAnimationActive={false}
                                 style={{ pointerEvents: 'none' }}
                             />
@@ -286,6 +293,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                                 stroke="none"
                                 fill={theme.color.bad}
                                 fillOpacity={0.06}
+                                activeDot={false}
                                 isAnimationActive={false}
                                 style={{ pointerEvents: 'none' }}
                             />
@@ -307,6 +315,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                                 name="Players"
                                 data={chartData}
                                 shape={<CustomShape />}
+                                onClick={(props) => setHoveredPoint(props)}
                                 onMouseEnter={(props) => setHoveredPoint(props)}
                                 onMouseLeave={() => setHoveredPoint(null)}
                             >
@@ -318,15 +327,15 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                                 ))}
                             </Scatter>
                         </ComposedChart>
-                    </ResponsiveContainer>
+                    </ResponsiveContainer></div>
 
+                    {!hoveredPoint && <p className="md:hidden text-center text-sm text-text-dim py-2">Tap a dot to see the pick.</p>}
                     {hoveredPoint && (
                         <div
-                            className="absolute bg-bg-1 border border-line p-3 rounded-md shadow-pop text-xs z-50 pointer-events-none w-52"
+                            className="md:absolute bg-bg-1 border border-line p-3 rounded-md shadow-pop text-xs z-50 pointer-events-none md:w-52 md:-translate-x-1/2 md:-translate-y-[110%]"
                             style={{
                                 left: hoveredPoint.cx,
                                 top: hoveredPoint.cy,
-                                transform: 'translate(-50%, -110%)'
                             }}
                         >
                             <div className="flex items-center gap-2 mb-2">
