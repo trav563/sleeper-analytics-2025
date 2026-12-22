@@ -7,6 +7,14 @@ export function gamePhase(game) {
     return 'UNKNOWN';
 }
 
+/**
+ * True for a starter with nothing left to score: the week's scoreboard loaded
+ * and his team is not on it (a bye), or he has no team at all.
+ */
+export function hasNoGame(player, id, games) {
+    return !!player && Object.keys(games || {}).length > 0 && !games[player.team || (player.position === 'DEF' ? id : '')];
+}
+
 export function regulationFractionRemaining(game) {
     const phase = gamePhase(game);
     if (phase === 'DONE') return 0;
@@ -55,6 +63,8 @@ export function projectMatchup({ matchup, players, projections, games, isWeekFin
     const bySlot = (matchup?.starters || []).map((pid, index) => {
         if (!pid || pid === '0') return { remaining: 0, final: 0, phase: 'EMPTY' };
         const player = players?.[pid];
+        // One idle starter must not hide the estimate for the other eight.
+        if (hasNoGame(player, pid, games)) return { remaining: 0, final: starterPoints(matchup, index) ?? 0, phase: 'EMPTY' };
         const game = games?.[player?.team || (player?.position === 'DEF' ? pid : '')];
         const actual = starterPoints(matchup, index) ?? (gamePhase(game) === 'SOON' ? 0 : null);
         return projectPlayer({ actual, projection: projections?.[pid], position: player?.position, game });

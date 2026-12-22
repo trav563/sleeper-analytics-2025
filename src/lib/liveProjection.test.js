@@ -93,3 +93,15 @@ describe('scoring and aggregation', () => {
         expect(projectPlayer({ actual: 10, projection: 15, position: 'DEF', game: gameFor('SOON') })).toMatchObject({ final: 15, remaining: 5 });
     });
 });
+
+describe('a starter whose team is not playing', () => {
+    const games = { BUF: { statusName: 'STATUS_SCHEDULED' } };
+    const players = { a: { position: 'QB', team: 'BUF' }, bye: { position: 'RB', team: 'KC' }, cut: { position: 'WR', team: null } };
+    const args = { matchup: { starters: ['a', 'bye', 'cut'], starters_points: [0, 0, 0], points: 0 }, players, projections: { a: 20 }, games };
+    it('adds nothing instead of hiding the whole estimate', () => {
+        expect(projectMatchup(args)).toMatchObject({ available: true, final: 20, remaining: 20 });
+    });
+    it('stays unavailable until the scoreboard has loaded', () => {
+        expect(projectMatchup({ ...args, games: {} }).available).toBe(false);
+    });
+});

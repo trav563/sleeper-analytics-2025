@@ -27,6 +27,7 @@ const bucketStarter = (m, idx, players, gameStatuses) => {
     if (!pid || pid === '0') return { status: 'EMPTY', live: false };
     const player = players?.[pid];
     if (!player?.team) return { status: 'UNKNOWN', live: false };
+    if (Object.keys(gameStatuses).length && !gameStatuses[player.team]) return { status: 'BYE', live: false };
     const gameStatus = gameStatuses[player.team];
     const phase = gamePhase({ statusName: gameStatus });
     return { status: phase, live: phase === 'LIVE' };
