@@ -7,6 +7,7 @@ import { formatTradeResponse } from '../src/utils/tradeResponse.js';
 import { lastCompletedWeek } from '../src/utils/seasonState.js';
 import { aggregateCompletedStats } from '../src/utils/playerParticipation.js';
 import { leagueRecords } from '../src/utils/leagueRecords.js';
+import { withScoreOverrides } from '../src/utils/matchupScores.js';
 import { findOpponent } from '../src/utils/findOpponent.js';
 import { optimizeRoster } from '../src/utils/lineupOptimizer.js';
 import { projectedPoints } from '../src/utils/scoring.js';
@@ -683,6 +684,9 @@ ${instructions}${constraintTail}`;
 // ── Handler ──
 
 // Bound the streaming LLM call instead of inheriting the platform default.
+/** The only modes a client may ask for: the value is quoted in the system prompt. */
+const ANALYSIS_TYPES = ['lineup', 'roster', 'waivers', 'playoff'];
+
 export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
@@ -704,6 +708,7 @@ export default async function handler(req, res) {
         !Number.isInteger(week) || week < 1 || week > 18) {
         return res.status(400).json({ error: 'Missing or invalid required fields' });
     }
+    if (!ANALYSIS_TYPES.includes(analysisType)) return res.status(400).json({ error: 'Unknown analysis type' });
     if (constraint != null && (typeof constraint !== 'string' || constraint.length > 200)) {
         return res.status(400).json({ error: 'Invalid constraint' });
     }
@@ -740,7 +745,7 @@ export default async function handler(req, res) {
         const marketFormat = valuationSettings(league, rosters.length);
         const [users, matchups, nflPlayers, prevStats, weekProjections, weekContext, drafts, nflState, marketSnapshot, winNowSnapshot, tradedPicks] = await Promise.all([
             fetchJSON(`${SLEEPER_BASE}/league/${leagueId}/users`),
-            fetchJSON(`${SLEEPER_BASE}/league/${leagueId}/matchups/${week}`),
+            fetchJSON(`${SLEEPER_BASE}/league/${leagueId}/matchups/${week}`).then(withScoreOverrides),
             fetchCached('players', `${SLEEPER_BASE}/players/nfl`),
             fetchCached(`stats-${leaguePrevSeason}`, `${SLEEPER_BASE}/stats/nfl/regular/${leaguePrevSeason}`).catch(() => ({})),
             fetchCached(`proj-${leagueSeason}-${week}`, `${SLEEPER_BASE}/projections/nfl/regular/${leagueSeason}/${week}`).catch(() => ({})),
@@ -784,7 +789,7 @@ export default async function handler(req, res) {
             const pastPromises = [];
             for (let w = 1; w <= Math.min(week - 1, lastCompletedWeek(league, nflState)); w++) {
                 // Past weeks are immutable - cache them across requests.
-                pastPromises.push(fetchCached(`mu-${leagueId}-${w}`, `${SLEEPER_BASE}/league/${leagueId}/matchups/${w}`).catch(() => null));
+                pastPromises.push(fetchCached(`mu-${leagueId}-${w}`, `${SLEEPER_BASE}/league/${leagueId}/matchups/${w}`).then(withScoreOverrides).catch(() => null));
             }
             const pastMatchups = await Promise.all(pastPromises);
             pastMatchups.forEach((m, idx) => { if (m) allMatchupHistory[idx + 1] = m; });
