@@ -15,6 +15,8 @@ export const ThemeProvider = ({ children }) => {
 
     useEffect(() => {
         document.documentElement.setAttribute('data-theme', theme);
+        // Phone browser bars take their colour from here.
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
         try { localStorage.setItem('theme', theme); } catch { /* storage unavailable */ }
     }, [theme]);
 
