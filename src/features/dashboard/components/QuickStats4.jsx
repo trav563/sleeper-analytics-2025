@@ -3,6 +3,7 @@ import { useMemo, useState, useEffect } from 'react';
 
 
 import { fetchLeagueRosters } from '../../../utils/sleeper';
+import { findOpponent } from '../../../utils/findOpponent';
 import { usePlayoffOdds } from '../hooks/usePlayoffOdds';
 import { usePowerRankings } from '../../analytics/hooks/usePowerRankings';
 
@@ -16,8 +17,7 @@ const computeStreak = (rosterId, seasonMatchups) => {
         const data = seasonMatchups[w];
         if (!Array.isArray(data)) continue;
         const me = data.find((m) => m.roster_id === rosterId);
-        if (!me || me.matchup_id == null) continue;
-        const opp = data.find((m) => m.matchup_id === me.matchup_id && m.roster_id !== rosterId);
+        const opp = findOpponent(data, me);
         if (!opp) continue;
         if (me.points === opp.points) break;
         const won = (me.points || 0) > (opp.points || 0);

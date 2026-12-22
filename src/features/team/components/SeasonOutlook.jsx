@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { findOpponent } from '../../../utils/findOpponent';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { TrendingUp } from 'lucide-react';
 import { displayTeamName } from '../../../utils/nflData';
@@ -32,8 +33,7 @@ const SeasonOutlook = ({ league, roster, users, rosters, odds, isProjection, ran
             const wk = fullSchedule?.[w];
             if (!Array.isArray(wk)) continue;
             const me = wk.find((m) => m.roster_id === roster.roster_id);
-            if (!me || me.matchup_id == null) continue;
-            const opp = wk.find((m) => m.matchup_id === me.matchup_id && m.roster_id !== roster.roster_id);
+            const opp = findOpponent(wk, me);
             if (opp) upcoming.push({ week: w, rosterId: opp.roster_id, ppg: ppgByRoster[opp.roster_id] || 0 });
         }
         if (upcoming.length === 0) return null;

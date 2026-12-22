@@ -2,6 +2,7 @@ import { leagueRecords } from '../../../utils/leagueRecords';
 import { useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { displayTeamName, avatarUrl } from '../../../utils/nflData';
+import { findOpponent, noOpponentLabel } from '../../../utils/findOpponent';
 import { WinProbabilityBadge } from '../../../components/ui/WinProbabilityBadge';
 import { Pip } from '../../../components/ui/Pip';
 import { LiveDot } from '../../../components/ui/LiveDot';
@@ -86,9 +87,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
         if (!me) return {};
         const myMatchup = viewMatchups.find((m) => m.roster_id === me.roster_id);
         if (!myMatchup) return { myRoster: me };
-        const oppMatchup = viewMatchups.find(
-            (m) => m.matchup_id === myMatchup.matchup_id && m.roster_id !== me.roster_id
-        );
+        const oppMatchup = findOpponent(viewMatchups, myMatchup);
         const opp = oppMatchup ? rosters.find((r) => r.roster_id === oppMatchup.roster_id) : null;
         return {
             myRoster: me,
@@ -119,7 +118,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
     /* Score bookkeeping. */
     const myScore = myMatchup.points || 0;
     const oppScore = oppMatchup?.points || 0;
-    const winning = myScore > oppScore;
+    const winning = !!oppMatchup && myScore > oppScore;
 
     const myProj = projectMatchup({ matchup: myMatchup, players, projections, games: liveDetails, isWeekFinal: week > 0 && week <= completedWeek });
     const oppProj = projectMatchup({ matchup: oppMatchup, players, projections, games: liveDetails, isWeekFinal: week > 0 && week <= completedWeek });
@@ -183,12 +182,12 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                     {remainingMine == null ? 'Players remaining unavailable' : <><span className="tnum">{remainingMine}</span> players left</>}
                 </div>
                 </div>
-                <WinProbabilityBadge probability={winProb} outcome={outcome} />
+                {oppMatchup && <WinProbabilityBadge probability={winProb} outcome={outcome} />}
             </div>
 
             <Link to={`/league/${league?.league_id}/matchup/${week}?roster=${myRoster?.roster_id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-signal mb-2">View Week {week} matchup</Link>
             {/* Teams + center pod */}
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 md:gap-6 items-center">
+            <div className={oppMatchup ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 md:gap-6 items-center' : ''}>
                 <TeamSide ownTeam={ownTeam} recordsLoading={recordsLoading} recordsError={recordsError} record={records.find(r => r.rosterId === myRoster?.roster_id)} league={league} navigate={navigate}
                     user={myUser}
                     roster={myRoster}
@@ -197,6 +196,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                     isWinning={winning && myScore > 0}
                 />
 
+                {oppMatchup && <>
                 <div className="flex flex-col items-center gap-2 shrink-0">
                     <div className="font-mono text-xs uppercase tracking-wider text-text-mute font-bold border border-line rounded-sm px-2 py-0.5">
                         VS
@@ -212,16 +212,18 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                     isWinning={!winning && oppScore > 0}
                     mirror
                 />
+                </>}
             </div>
+            {!oppMatchup && <p className="text-sm text-text-dim text-center md:text-left mt-4">{noOpponentLabel(viewMatchups)}</p>}
 
-            {!projectionsAvailable && (
+            {oppMatchup && !projectionsAvailable && (
                 <p className="text-xs text-text-mute mt-3">{estimateUnavailableMessage([myProj, oppProj], projectionError, projectionsLoading)}</p>
             )}
             {gameError && projectionsAvailable && (
                     <p className="text-xs text-text-mute mt-3">Game clock update delayed; estimates use the last available clock.</p>
                 )}
                 {/* Win-prob bar */}
-            <div className="mt-5 h-1.5 rounded-full overflow-hidden bg-bg-3">
+            {oppMatchup && <div className="mt-5 h-1.5 rounded-full overflow-hidden bg-bg-3">
                 <div
                     className="h-full transition-[width] duration-base"
                     style={{
@@ -229,7 +231,7 @@ const MyMatchupHero = ({ league, week, viewMatchups, rosters, users, players, se
                         background: 'linear-gradient(90deg, var(--signal), var(--good))',
                     }}
                 />
-            </div>
+            </div>}
         </section>
     );
 };

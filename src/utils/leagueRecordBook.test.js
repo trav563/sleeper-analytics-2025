@@ -25,6 +25,12 @@ const season = (year, weeks) => ({
 });
 
 describe('buildRecordBook', () => {
+    it('does not turn two idle teams into a game', () => {
+        const idle = [...week([1, 100, 2, 50]), side(3, 150, null), side(4, 40, null)];
+        const book = buildRecordBook([season('2025', [idle])]);
+        expect(JSON.stringify(book)).not.toMatch(/owner-[34]|Team [34]/);
+    });
+
     it('ranks the highest scores deepest-first and caps the list', () => {
         const book = buildRecordBook([
             season('2025', [week([1, 100, 2, 50]), week([1, 120, 2, 60])]),

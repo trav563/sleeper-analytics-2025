@@ -7,6 +7,7 @@ import { formatTradeResponse } from '../src/utils/tradeResponse.js';
 import { lastCompletedWeek } from '../src/utils/seasonState.js';
 import { aggregateCompletedStats } from '../src/utils/playerParticipation.js';
 import { leagueRecords } from '../src/utils/leagueRecords.js';
+import { findOpponent } from '../src/utils/findOpponent.js';
 import { optimizeRoster } from '../src/utils/lineupOptimizer.js';
 import { projectedPoints } from '../src/utils/scoring.js';
 import { streamText } from 'ai';
@@ -424,12 +425,13 @@ ${oppLines.join('\n')}`;
             .map(([w, wMatchups]) => {
                 const my = wMatchups.find(m => m.roster_id === userRoster.roster_id);
                 if (!my) return null;
-                const opp = wMatchups.find(m => m.matchup_id === my.matchup_id && m.roster_id !== my.roster_id);
-                const oppR = opp ? rosters.find(r => r.roster_id === opp.roster_id) : null;
+                const opp = findOpponent(wMatchups, my);
+                if (!opp) return `Wk${w}: ${my.points?.toFixed(1) || 0}, no opponent`;
+                const oppR = rosters.find(r => r.roster_id === opp.roster_id);
                 const oppO = oppR ? users.find(u => u.user_id === oppR.owner_id) : null;
                 const oppName = cleanName(oppO?.display_name, '?');
-                const result = my.points > (opp?.points || 0) ? 'W' : my.points < (opp?.points || 0) ? 'L' : 'T';
-                return `Wk${w}: ${my.points?.toFixed(1) || 0} vs ${oppName} (${opp?.points?.toFixed(1) || 0}) → ${result}`;
+                const result = my.points > (opp.points || 0) ? 'W' : my.points < (opp.points || 0) ? 'L' : 'T';
+                return `Wk${w}: ${my.points?.toFixed(1) || 0} vs ${oppName} (${opp.points?.toFixed(1) || 0}) → ${result}`;
             }).filter(Boolean);
         if (weekScores.length > 0) matchupHistoryText = `\nMY GAME LOG:\n${weekScores.join('\n')}`;
     }
@@ -807,11 +809,8 @@ export default async function handler(req, res) {
 
         // Find the user's opponent (roster ownership was validated above).
         const userMatchup = matchups.find(m => m.roster_id === userRoster.roster_id);
-        let opponentRoster = null;
-        if (userMatchup?.matchup_id != null) {
-            const oppMatch = matchups.find(m => m.matchup_id === userMatchup.matchup_id && m.roster_id !== userRoster.roster_id);
-            if (oppMatch) opponentRoster = rosters.find(r => r.roster_id === oppMatch.roster_id);
-        }
+        const oppMatch = findOpponent(matchups, userMatchup);
+        const opponentRoster = oppMatch ? rosters.find(r => r.roster_id === oppMatch.roster_id) : null;
 
         // Free agents sorted by projection, then by primary stats PPG
         const rosteredIds = new Set();

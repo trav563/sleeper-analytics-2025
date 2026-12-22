@@ -18,6 +18,7 @@ const chronological = seasons =>
 const pairsInWeek = weekMatchups => {
     const byMatchup = new Map();
     (weekMatchups || []).forEach(m => {
+        if (m.matchup_id == null) return;
         const side = byMatchup.get(m.matchup_id) || [];
         side.push(m);
         byMatchup.set(m.matchup_id, side);

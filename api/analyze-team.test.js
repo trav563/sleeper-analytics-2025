@@ -22,6 +22,12 @@ describe('dedicated analysis instructions', () => {
         expect(buildPrompt(context, 'playoff')).not.toContain('This is PRESEASON');
         expect(buildPrompt(context, 'roster', 'trade-up')).toContain('(0-0, completed weeks only)');
     });
+    it('logs a bye as a bye, not a win over another idle team', () => {
+        const idle = [{ roster_id: 1, matchup_id: null, points: 137.9 }, { roster_id: 2, matchup_id: null, points: 76 }];
+        const prompt = buildPrompt({ ...data, week: 2, allMatchupHistory: { 1: idle } }, 'roster');
+        expect(prompt).toContain('Wk1: 137.9, no opponent');
+        expect(prompt).not.toContain('76.0');
+    });
     it('keeps grades and both trade modes separate', () => {
         const grades = buildPrompt(data,'roster');
         const trades = buildPrompt(data,'roster','trade-up');

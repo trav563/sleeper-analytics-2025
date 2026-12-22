@@ -3,6 +3,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { displayTeamName, avatarUrl } from '../../../utils/nflData';
+import { findOpponent, noOpponentLabel } from '../../../utils/findOpponent';
 import { WinProbabilityBadge } from '../../../components/ui/WinProbabilityBadge';
 import { Pip } from '../../../components/ui/Pip';
 import { PlayerHeadshot } from '../../../components/ui/PlayerHeadshot';
@@ -77,9 +78,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
         if (!myRoster) return {};
         const myMatchup = viewMatchups.find((m) => m.roster_id === myRoster.roster_id);
         if (!myMatchup) return { myRoster };
-        const oppMatchup = viewMatchups.find(
-            (m) => m.matchup_id === myMatchup.matchup_id && m.roster_id !== myRoster.roster_id
-        );
+        const oppMatchup = findOpponent(viewMatchups, myMatchup);
         const oppRoster = oppMatchup ? rosters.find((r) => r.roster_id === oppMatchup.roster_id) : null;
         const myUser = users?.find((u) => u.user_id === myRoster.owner_id);
         const oppUser = oppRoster ? users?.find((u) => u.user_id === oppRoster.owner_id) : null;
@@ -241,7 +240,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
     // is false, which rendered a "+0.0" in red.
     const marginTone = marginValue > 0 ? 'good' : marginValue < 0 ? 'bad' : 'mute';
 
-    const winning = myScore > oppScore;
+    const winning = !!oppMatchup && myScore > oppScore;
     const status = matchupStatus({ matchups: oppMatchup ? [myMatchup, oppMatchup] : [myMatchup], players, games: liveDetails, week, completedWeek });
     const outcome = status === 'Final' && oppMatchup
         ? myScore > oppScore ? 'Win' : myScore < oppScore ? 'Loss' : 'Tie'
@@ -354,10 +353,10 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                         {remainingMine == null ? 'Players remaining unavailable' : <><span className="tnum">{remainingMine}</span> of <span className="tnum">{totalSlots}</span> players remaining</>}
                     </div>
                     </div>
-                    <WinProbabilityBadge probability={winProb} outcome={outcome} />
+                    {oppMatchup && <WinProbabilityBadge probability={winProb} outcome={outcome} />}
                 </div>
 
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 md:gap-6 items-center">
+                <div className={oppMatchup ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 md:gap-6 items-center' : ''}>
                     {/* My side */}
                     <div className="text-center md:text-left flex flex-col items-center md:flex-row md:items-center gap-2 md:gap-5 min-w-0">
                         <button
@@ -395,6 +394,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                         </div>
                     </div>
 
+                    {oppMatchup && <>
                     <div className="font-mono text-xs uppercase tracking-wider text-text-mute font-bold border border-line rounded-sm px-2 py-0.5">VS</div>
 
                     {/* Opp side */}
@@ -433,8 +433,12 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                             </div>
                         </div>
                     </div>
+                    </>}
                 </div>
 
+                {!oppMatchup ? (
+                    <p className="text-sm text-text-dim text-center md:text-left mt-4">{noOpponentLabel(viewMatchups)}</p>
+                ) : <>
                         <div className="font-mono text-xs uppercase tracking-wider text-text-dim text-center mt-4">
                             {marginLabel} <span className={`tnum font-bold ${
                                 marginTone === 'good' ? 'text-good' : marginTone === 'bad' ? 'text-bad' : 'text-text-mute'
@@ -459,10 +463,23 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                         }}
                     />
                 </div>
+                </>}
             </header>
 
+            {/* Nothing to compare without an opponent: just this team's starters. */}
+            {!oppMatchup && (
+                <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
+                    {positionRows.map((row) => (
+                        <div key={row.slotIndex} className="grid grid-cols-[72px_1fr] gap-3 items-center px-4 py-3 border-b border-line last:border-0">
+                            <span className="font-mono text-xs font-bold tracking-wider uppercase text-signal">{row.slot}</span>
+                            <PlayerCell side="opp" player={row.me} navigate={navigate} leagueId={league?.league_id} />
+                        </div>
+                    ))}
+                </section>
+            )}
+
             {/* Tabs */}
-            <SegmentedTabs
+            {oppMatchup && <SegmentedTabs
                 tabs={[
                     { value: 'side', label: 'Side by Side' },
                     { value: 'box', label: 'Box Score' },
@@ -471,10 +488,10 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                 value={tab}
                 onChange={setTab}
                 className="max-w-md"
-            />
+            />}
 
             {/* Body: position-by-position table */}
-            {tab === 'side' && (
+            {oppMatchup && tab === 'side' && (
                 <div className="grid lg:grid-cols-[1fr_360px] gap-4">
                     <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
                         <div>
@@ -536,7 +553,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                 </div>
             )}
 
-            {tab === 'box' && (
+            {oppMatchup && tab === 'box' && (
                 <section className="bg-bg-1 rounded-xl border border-line p-5 shadow-card">
                     <header className="font-display text-md font-semibold text-text mb-3">Box Score</header>
                     <div className="overflow-x-auto">
@@ -580,7 +597,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                 </section>
             )}
 
-            {tab === 'history' && (
+            {oppMatchup && tab === 'history' && (
                 <section className="bg-bg-1 rounded-xl border border-line p-5 shadow-card">
                     <header className="font-display text-md font-semibold text-text mb-3">Head-to-Head History</header>
                     {allHistory.length === 0 ? (
