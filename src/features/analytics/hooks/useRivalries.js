@@ -35,7 +35,7 @@ async function loadSeason(league, state) {
         playoffWeekStart,
         rosterIdToOwnerId,
         weeks,
-        playoffKeys: buildPlayoffKeys(bracket, playoffWeekStart, rosterIdToOwnerId),
+        playoffKeys: buildPlayoffKeys(bracket, playoffWeekStart, rosterIdToOwnerId, league.settings?.playoff_round_type),
     };
 }
 

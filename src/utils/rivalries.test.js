@@ -816,3 +816,17 @@ describe('ownersByRoster', () => {
         expect(ownersByRoster({ owner: team, helper: team })).toEqual({ 4: 'owner' });
     });
 });
+
+describe('buildPlayoffKeys with two-week rounds', () => {
+    const bracket = [{ r: 1, t1: 1, t2: 2 }, { r: 2, t1: 1, t2: 3, p: 1 }];
+    const weeks = roundType => [...buildPlayoffKeys(bracket, 14, OWNERS, roundType)].sort();
+    it('uses one week per round by default', () => {
+        expect(weeks(0)).toEqual(['14|a|b', '15|a|c']);
+    });
+    it('gives only the final a second week for type 1', () => {
+        expect(weeks(1)).toEqual(['14|a|b', '15|a|c', '16|a|c']);
+    });
+    it('gives every round two weeks for type 2', () => {
+        expect(weeks(2)).toEqual(['14|a|b', '15|a|b', '16|a|c', '17|a|c']);
+    });
+});

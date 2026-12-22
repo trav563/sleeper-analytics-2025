@@ -46,7 +46,9 @@ export function pairKey(a, b) {
 /**
  * The set of real playoff games for one season, as `${week}|${pairKey}` strings.
  *
- * Bracket round `r` maps to week `playoffWeekStart + r - 1`. Entries whose
+ * Bracket round `r` normally maps to week `playoffWeekStart + r - 1`. Leagues
+ * can also play two-week rounds (`playoff_round_type` 2) or just a two-week
+ * final (1); each of those weeks counts as a meeting. Entries whose
  * t1/t2 are still `{ w: matchId }` / `{ l: matchId }` placeholders have not been
  * played, so they are skipped — that is what stops an in-progress postseason
  * from inventing meetings.
@@ -57,16 +59,20 @@ export function pairKey(a, b) {
  * Those are consolation in substance and are excluded; only advancement games
  * (`p == null`) and the final count.
  */
-export function buildPlayoffKeys(winnersBracket, playoffWeekStart, rosterIdToOwnerId) {
+export function buildPlayoffKeys(winnersBracket, playoffWeekStart, rosterIdToOwnerId, roundType = 0) {
     const keys = new Set();
     const pws = playoffWeekStart || DEFAULT_PLAYOFF_WEEK_START;
+    const finalRound = Math.max(0, ...(winnersBracket || []).map((m) => m?.r || 0));
     (winnersBracket || []).forEach((m) => {
         if (!m || typeof m.t1 !== 'number' || typeof m.t2 !== 'number') return;
         if (m.p != null && m.p !== 1) return; // placement game, not the championship path
         const a = rosterIdToOwnerId?.[m.t1];
         const b = rosterIdToOwnerId?.[m.t2];
         if (!a || !b) return;
-        keys.add(`${pws + (m.r - 1)}|${pairKey(a, b)}`);
+        const start = pws + (m.r - 1) * (roundType === 2 ? 2 : 1);
+        const twoWeeks = roundType === 2 || (roundType === 1 && m.r === finalRound);
+        keys.add(`${start}|${pairKey(a, b)}`);
+        if (twoWeeks) keys.add(`${start + 1}|${pairKey(a, b)}`);
     });
     return keys;
 }
