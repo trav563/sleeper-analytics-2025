@@ -47,7 +47,7 @@ function ValueGuide({ settings, slots }) {
     </details>;
 }
 
-export default function TradeFinder({ league, rosters, users, players, state, tradedPicks }) {
+export default function TradeFinder({ league, rosters, users, players, state, tradedPicks, drafts }) {
     const { user } = useSleeper();
     const [chosen, setChosen] = useToolState(`finder-team:${league.league_id}`, null);
     const [mode, setMode] = useToolState(`finder-mode:${league.league_id}`, 'trade-up');
@@ -57,7 +57,7 @@ export default function TradeFinder({ league, rosters, users, players, state, tr
     const { snapshot, settings, isLoading, refetch } = useMarketValues(league, rosters.length);
     const winNow = useMarketValues(league, rosters.length, { isDynasty: false });
     const shape = MODES[mode] ? mode : 'trade-up';
-    const picks = useMemo(() => buildPickLedger(league, rosters, tradedPicks, snapshot?.values || {}, settings.numQbs === 2).allPicks, [league, rosters, tradedPicks, snapshot, settings.numQbs]);
+    const picks = useMemo(() => buildPickLedger(league, rosters, tradedPicks, snapshot?.values || {}, settings.numQbs === 2, drafts).allPicks, [league, rosters, tradedPicks, snapshot, settings.numQbs, drafts]);
     const strategies = useMemo(() => snapshot?.trustworthy ? classifyTeams({ league, rosters, players, snapshot, winNowSnapshot: winNow.snapshot, picks }) : {}, [league, rosters, players, snapshot, winNow.snapshot, picks]);
     const offers = useMemo(() => generateTradeCandidates({ league, rosters, players, snapshot, winNowSnapshot: winNow.snapshot, picks, rosterId, mode: shape, state, strategyOverride: override === 'auto' ? null : override }),
         [league, rosters, players, snapshot, winNow.snapshot, picks, rosterId, shape, state, override]);

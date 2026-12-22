@@ -56,7 +56,7 @@ const scoreTone = (score) =>
  *   youth      — inverse average age of active skill players
  *   capital    — market value of owned future rookie picks
  */
-const DynastyWindow = ({ league, rosters, users, players, tradedPicks, currentWeek }) => {
+const DynastyWindow = ({ league, rosters, users, players, tradedPicks, drafts, currentWeek }) => {
     const { seasonMatchups } = useSeasonMatchups(league?.league_id, currentWeek);
     const isSuperflex = (league?.roster_positions || []).filter(p => p === 'QB' || p === 'SUPER_FLEX').length >= 2;
 
@@ -68,7 +68,7 @@ const DynastyWindow = ({ league, rosters, users, players, tradedPicks, currentWe
 
         const finalProduction = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup, league.settings?.playoff_week_start);
         const completedRosters = rosters.map(r => ({ ...r, settings: { ...r.settings, ppts: finalProduction.find(t => t.rosterId === r.roster_id)?.maxPoints || 0 } }));
-        const { ledgerByRoster } = buildPickLedger(league, completedRosters, tradedPicks, marketValues || {}, isSuperflex);
+        const { ledgerByRoster } = buildPickLedger(league, completedRosters, tradedPicks, marketValues || {}, isSuperflex, drafts);
         const raw = rosters.map((roster) => {
             const activeIds = ownedPlayerIds(roster);
 
@@ -134,7 +134,7 @@ const DynastyWindow = ({ league, rosters, users, players, tradedPicks, currentWe
             })
             .sort((a, b) => b.score - a.score);
         return { rows, weights, hasProduction, hasMarket };
-    }, [league, rosters, users, players, tradedPicks, marketValues, isSuperflex, seasonMatchups]);
+    }, [league, rosters, users, players, tradedPicks, drafts, marketValues, isSuperflex, seasonMatchups]);
 
     if (teams.length === 0) return null;
 

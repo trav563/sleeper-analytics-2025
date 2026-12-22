@@ -1,6 +1,7 @@
 import { useSeasonMatchups } from '../../analytics/hooks/useSeasonMatchups';
 import { completedProduction } from '../../../utils/completedStandings';
 import { assignLineup } from '../../../utils/lineupAssignment';
+import { nextRookieDraftYear } from '../utils/pickLedger';
 import { useToolState } from '../../../hooks/useToolState';
 import { useMemo, useRef, useState } from 'react';
 import { displayTeamName, avatarUrl } from '../../../utils/nflData';
@@ -12,11 +13,12 @@ import { Pip } from '../../../components/ui/Pip';
 import { SegmentedTabs } from '../../../components/ui/SegmentedTabs';
 import { theme } from '../../../lib/theme';
 
-const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek }) => {
+const TankTracker = ({ rosters, users, tradedPicks, drafts, league, players, currentWeek }) => {
     const { seasonMatchups, completedWeek } = useSeasonMatchups(league?.league_id, currentWeek);
     const [selectedRound, setSelectedRound] = useToolState(`TankTracker-selectedRound:${league?.league_id}`, 1);
     const captureRef = useRef(null);
     const [generating, setGenerating] = useState(false);
+    const draftYear = nextRookieDraftYear(league, drafts);
 
     const projectedOrder = useMemo(() => {
         if (!rosters || rosters.length === 0) return [];
@@ -29,8 +31,6 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
             return maxPfA - maxPfB;
         });
 
-        const nextDraftYear = (parseInt(league?.season || '2025') + 1).toString();
-
         return sorted.map((roster, index) => {
             const originalRosterId = roster.roster_id;
             const originalOwner = users.find(u => u.user_id === roster.owner_id);
@@ -39,7 +39,7 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
             const tradeEntry = tradedPicks?.find(p =>
                 p.roster_id === originalRosterId &&
                 p.round === selectedRound &&
-                p.season === nextDraftYear
+                p.season === String(draftYear)
             );
 
             let currentRosterId = originalRosterId;
@@ -65,7 +65,7 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
                 isTraded
             };
         });
-    }, [rosters, users, tradedPicks, league, selectedRound, seasonMatchups, completedWeek, players]);
+    }, [rosters, users, tradedPicks, draftYear, league, selectedRound, seasonMatchups, completedWeek, players]);
 
     const downloadImage = async () => {
         if (captureRef.current) {
@@ -103,7 +103,7 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
                         Tool · Tank Tracker
                     </div>
                     <h3 className="mt-1 font-display text-lg font-semibold text-text">
-                        Projected {league?.season ? parseInt(league.season) + 1 : 'Next'} Rookie Draft
+                        Projected {draftYear} Rookie Draft
                     </h3>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
@@ -134,7 +134,7 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
                                 Tank Tracker
                             </h2>
                             <p className="font-mono text-2xs uppercase tracking-wider text-text-mute mt-1">
-                                <span className="tnum">{league?.season ? parseInt(league.season) + 1 : 'Next'}</span> Rookie Draft · Round <span className="tnum text-signal">{selectedRound}</span>
+                                <span className="tnum">{draftYear}</span> Rookie Draft · Round <span className="tnum text-signal">{selectedRound}</span>
                             </p>
                         </div>
                         <div className="text-right hidden sm:block min-w-0">

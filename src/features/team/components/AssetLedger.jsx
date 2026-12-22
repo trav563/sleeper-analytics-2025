@@ -10,13 +10,13 @@ import { assignLineup } from '../../../utils/lineupAssignment';
  * Every tradeable asset you own, priced at dynasty market value: players plus
  * future rookie picks, with your total ranked against the league.
  */
-const AssetLedger = ({ league, rosters, roster, players, tradedPicks, marketValues, marketSnapshot, isSuperflex, seasonMatchups }) => {
+const AssetLedger = ({ league, rosters, roster, players, tradedPicks, drafts, marketValues, marketSnapshot, isSuperflex, seasonMatchups }) => {
     const data = useMemo(() => {
         if (!roster || !players || !rosters?.length) return null;
 
         const production = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup, league.settings?.playoff_week_start);
         const completedRosters = rosters.map(r => ({ ...r, settings: { ...r.settings, ppts: production.find(t => t.rosterId === r.roster_id)?.maxPoints || 0 } }));
-        const { ledgerByRoster } = buildPickLedger(league, completedRosters, tradedPicks, marketValues || {}, isSuperflex);
+        const { ledgerByRoster } = buildPickLedger(league, completedRosters, tradedPicks, marketValues || {}, isSuperflex, drafts);
 
         const rosterValue = (r) =>
             ownedPlayerIds(r).reduce((sum, pid) => sum + (marketValues?.[pid] || 0), 0);
@@ -45,7 +45,7 @@ const AssetLedger = ({ league, rosters, roster, players, tradedPicks, marketValu
             rank,
             teamCount: rosters.length,
         };
-    }, [league, rosters, roster, players, tradedPicks, marketValues, isSuperflex, seasonMatchups]);
+    }, [league, rosters, roster, players, tradedPicks, drafts, marketValues, isSuperflex, seasonMatchups]);
 
     if (!data) return null;
     const { myPlayers, myPicks, playerTotal, pickTotal, rank, teamCount } = data;

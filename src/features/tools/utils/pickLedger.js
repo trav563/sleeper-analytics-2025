@@ -31,21 +31,36 @@ export const getPickValue = (round, rankInsideLeague, totalTeams, isSuperflex = 
 };
 
 /**
+ * The next rookie draft this league will hold. After rollover the league's own
+ * season is still undrafted, so those picks are live trade chips. A league with
+ * no previous season is waiting on a startup draft, not a rookie one.
+ */
+export function nextRookieDraftYear(league, drafts) {
+    const year = parseInt(league?.season);
+    const pending = !!league?.previous_league_id && (drafts || []).some(d =>
+        String(d?.season) === String(league.season) && (d.status === 'pre_draft' || d.status === 'drafting'));
+    return pending ? year : year + 1;
+}
+
+/**
  * Build the future rookie-pick ledger for a league: every roster's picks for
- * the next two draft years across the league's rookie-draft rounds, with
+ * every upcoming draft through two years out, across the league's rookie-draft rounds, with
  * traded_picks applied and each pick priced (FantasyCalc market value first,
  * formula tiers as fallback). Pick tier comes from the original owner's
  * projected draft slot (reverse Max PF order).
  *
  * @returns {{ allPicks: Array, ledgerByRoster: Object }}
  */
-export function buildPickLedger(league, rosters, tradedPicks, marketValues = {}, isSuperflex = true) {
+export function buildPickLedger(league, rosters, tradedPicks, marketValues = {}, isSuperflex = true, drafts = []) {
     if (!league || league.settings?.type === 0 || !Array.isArray(rosters) || rosters.length === 0) {
         return { allPicks: [], ledgerByRoster: {} };
     }
 
     const totalTeams = rosters.length;
     const currentYear = parseInt(league.season);
+
+    const years = [];
+    for (let y = nextRookieDraftYear(league, drafts); y <= currentYear + 2; y++) years.push(y);
 
     // Ledger covers the league's actual rookie-draft rounds (capped at 5
     // so deep drafts don't flood the trade pool with near-zero picks).
@@ -54,7 +69,7 @@ export function buildPickLedger(league, rosters, tradedPicks, marketValues = {},
 
     const allPicks = [];
     rosters.forEach(r => {
-        [currentYear + 1, currentYear + 2].forEach(year => {
+        years.forEach(year => {
             ledgerRounds.forEach(round => {
                 allPicks.push({
                     id: `pick-${year}-${round}-${r.roster_id}`,

@@ -839,7 +839,7 @@ export default async function handler(req, res) {
             });
 
         // A deterministic screen gates concrete offers before the model sees them.
-        const picks = buildPickLedger(league, rosters, Array.isArray(tradedPicks) ? tradedPicks : [], marketSnapshot.values, marketFormat.numQbs === 2).allPicks;
+        const picks = buildPickLedger(league, rosters, Array.isArray(tradedPicks) ? tradedPicks : [], marketSnapshot.values, marketFormat.numQbs === 2, drafts).allPicks;
         const tradeCandidates = generateTradeCandidates({ league, rosters, players: nflPlayers, snapshot: marketSnapshot, winNowSnapshot, picks, rosterId: userRoster.roster_id, mode: constraint === 'sell-high' ? 'trade-down' : 'trade-up', state: nflState });
         if (analysisType === 'roster' && ['trade-up', 'sell-high'].includes(constraint)) {
             const ownerName = rid => {
