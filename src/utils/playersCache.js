@@ -2,6 +2,7 @@ const DB_NAME = 'sleeper-analytics';
 const STORE = 'kv';
 const KEY = 'nflPlayers';
 const TTL = 24 * 60 * 60 * 1000; // matches the 24h staleTime in useLeagueData
+const MAX_STALE = 3 * TTL; // older than this, injuries are too wrong to show even briefly
 
 function openDb() {
     return new Promise((resolve, reject) => {
@@ -13,8 +14,9 @@ function openDb() {
 }
 
 /**
- * Read the cached NFL players blob. Returns null when missing, expired,
- * or IndexedDB is unavailable (e.g. some private-browsing modes).
+ * Read the cached NFL players as { data, fresh }. An out-of-date copy is worth
+ * showing while a new one downloads. Null when missing, too old, or IndexedDB
+ * is unavailable (e.g. some private-browsing modes).
  */
 export async function readPlayersCache() {
     try {
@@ -23,7 +25,8 @@ export async function readPlayersCache() {
             const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(KEY);
             req.onsuccess = () => {
                 const entry = req.result;
-                resolve(entry && Date.now() - entry.time < TTL ? entry.data : null);
+                const age = Date.now() - entry?.time;
+                resolve(age < MAX_STALE ? { data: entry.data, fresh: age < TTL } : null);
             };
             req.onerror = () => reject(req.error);
         });

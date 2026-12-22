@@ -113,16 +113,29 @@ export const fetchNFLState = async () => {
     return fetchSleeper(`/state/nfl?_=${timestamp}`);
 };
 
-/**
- * Fetch all NFL players (~5MB payload). Served from IndexedDB when a
- * fresh-enough copy exists (24h TTL) so reloads don't re-download it.
- */
-export const fetchNFLPlayers = async () => {
-    const cached = await readPlayersCache();
-    if (cached) return cached;
-    const data = await fetchSleeper('/players/nfl');
+/** Our trimmed copy (~380 KB), or Sleeper's full file (~2 MB) if ours is unavailable. */
+const downloadPlayers = async () => {
+    let data;
+    try {
+        const response = await fetch('/api/players');
+        if (!response.ok) throw new Error(`players ${response.status}`);
+        data = await response.json();
+    } catch {
+        data = await fetchSleeper('/players/nfl');
+    }
     writePlayersCache(data);
     return data;
+};
+
+/**
+ * Fetch all NFL players, from IndexedDB when a copy under 24h old exists. An
+ * older copy is returned straight away and `onFresh` receives its replacement.
+ */
+export const fetchNFLPlayers = async (onFresh) => {
+    const cached = await readPlayersCache();
+    if (!cached) return downloadPlayers();
+    if (!cached.fresh) downloadPlayers().then(onFresh, () => {}); // keep the old copy; the next visit retries
+    return cached.data;
 };
 
 /**

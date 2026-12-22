@@ -8,12 +8,22 @@ import { pageKey } from '../utils/pageKey';
 import LeagueTabs from '../components/layout/LeagueTabs';
 import RouteErrorBoundary from '../components/RouteErrorBoundary';
 import ErrorState from '../components/ui/ErrorState';
+import { Skeleton } from '../components/ui/Skeleton';
+
+const PageSkeleton = () => (
+    <div className="space-y-4" role="status">
+        <span className="sr-only">Loading league data</span>
+        <Skeleton className="h-14 rounded-lg" />
+        <Skeleton className="h-64 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
+    </div>
+);
 
 const LeagueLayout = () => {
     const { leagueId } = useParams();
     const location = useLocation();
     const { user, loadHistory, findChainContaining, selectActiveChain } = useSleeper();
-    const { league, rosters, users, players, state, matchups, tradedPicks, drafts, loading, error, refresh, scoresUpdatedAt, scoresError, gameStatusError } = useLeagueData(leagueId);
+    const { league, rosters, users, players, state, matchups, tradedPicks, drafts, loading, loadingCore, error, refresh, scoresUpdatedAt, scoresError, gameStatusError } = useLeagueData(leagueId);
 
     useEffect(() => {
         if (!leagueId) return;
@@ -33,16 +43,8 @@ const LeagueLayout = () => {
     const seasonStarted = isSeasonStarted(league, state);
     const historicalSeason = league?.season && state?.season && Number(league.season) < Number(state.season);
 
-    if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)] gap-3">
-                <div className="h-10 w-10 rounded-full border-2 border-line border-t-signal animate-spin" />
-                <span className="font-mono text-xs uppercase tracking-wider text-text-mute">
-                    Loading league data…
-                </span>
-            </div>
-        );
-    }
+    // Standings is the one page that never looks a player up.
+    const waiting = loadingCore || (loading && !location.pathname.endsWith('/standings'));
 
     if (error) {
         return (
@@ -72,16 +74,18 @@ const LeagueLayout = () => {
             <LeagueTabs />
             <div className="flex items-center justify-between gap-2 text-xs text-text-dim mb-1 md:mb-3" role="status">
                 <span className="min-w-0 truncate tnum">
+                    {loadingCore ? 'Loading…' : <>
                     <span className="hidden md:inline">{league?.season} · </span>
                     {historicalSeason ? 'Season complete' : lastCompletedWeek(league, state) ? `Through Week ${lastCompletedWeek(league, state)}` : 'No completed weeks yet'}
                     {scoresError ? <span className="text-warn"> · Scores may be out of date</span> : scoresUpdatedAt ? ` · Updated ${new Date(scoresUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ' · Scores unavailable'}
+                    </>}
                 </span>
                 <button type="button" className="shrink-0 grid place-items-center w-11 h-11 -mr-3 text-signal" onClick={refresh} aria-label="Refresh data" title="Refresh data"><RefreshCw className="w-4 h-4" /></button>
             </div>
             {gameStatusError && <p role="status" className="text-sm text-warn mb-4">Game status is unavailable or stale. Live indicators and lineup recommendations may be unavailable.</p>}
             <div key={pageKey(location.pathname)} className="min-h-[50vh] animate-fade-in">
                     <RouteErrorBoundary resetKey={location.pathname}>
-                    <Outlet context={{
+                    {waiting ? <PageSkeleton /> : <Outlet context={{
                         league,
                         rosters,
                         users,
@@ -97,7 +101,7 @@ const LeagueLayout = () => {
                         drafts,
                         loading,
                         error
-                    }} />
+                    }} />}
                     </RouteErrorBoundary>
             </div>
         </>

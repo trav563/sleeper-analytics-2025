@@ -28,7 +28,7 @@ export function useLeagueData(leagueId) {
     // 2. Players Master List (Cache: 24h)
     const { data: players, isLoading: loadingPlayers, error: errorPlayers } = useQuery({
         queryKey: ['nflPlayers'],
-        queryFn: fetchNFLPlayers,
+        queryFn: () => fetchNFLPlayers(fresh => queryClient.setQueryData(['nflPlayers'], fresh)),
         staleTime: 24 * 60 * 60 * 1000, // 24 hours
         gcTime: 24 * 60 * 60 * 1000, // Keep in memory
     });
@@ -109,9 +109,8 @@ export function useLeagueData(leagueId) {
     useTrackWinProbability(leagueId, isLiveWeek);
 
     // Aggregate Loading & Error States.
-    // loadingCore excludes the ~5MB players blob so pages can render league
-    // data while it downloads; `loading` keeps the old all-in gate for
-    // existing consumers.
+    // loadingCore excludes the player list, so the page frame can render while
+    // it downloads.
     const loadingCore = loadingState || loadingLeague || loadingUsers || loadingRosters || loadingPicks || loadingMatchups;
     const loading = loadingCore || loadingPlayers;
 
