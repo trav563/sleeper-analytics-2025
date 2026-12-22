@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Pip } from '../../../components/ui/Pip';
 import { Trend } from '../../../components/ui/Trend';
 import { SegmentedTabs } from '../../../components/ui/SegmentedTabs';
+import ErrorState from '../../../components/ui/ErrorState';
 import { usePowerRankings } from '../hooks/usePowerRankings';
 import { scheduleLuck } from '../../../utils/leagueRecords';
 import { theme } from '../../../lib/theme';
@@ -10,12 +11,17 @@ import { theme } from '../../../lib/theme';
 /* Default Sleeper playoff bracket size when settings don't specify. */
 const DEFAULT_PLAYOFF_TEAMS = 6;
 
-const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId, week }) => {
+/* What the last column shows on the tabs that aren't about rank movement. */
+const LAST_COLUMN = { luck: 'Luck', allplay: 'All-play' };
+
+const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId, week, loading = false, error = null, onRetry }) => {
     const navigate = useNavigate();
     const [tab, setTab] = useState('standings');
 
     const playoffSize = league?.settings?.playoff_teams || DEFAULT_PLAYOFF_TEAMS;
-    const { rankings, weeksPlayed } = usePowerRankings(seasonMatchups, rosters, users, league);
+    const { rankings: ranked, weeksPlayed } = usePowerRankings(seasonMatchups, rosters, users, league);
+    /* Luck index = actual wins - expected wins (from all-play %). */
+    const rankings = useMemo(() => ranked.map((r) => ({ ...r, luck: scheduleLuck(r) })), [ranked]);
 
     /* Sort by win-record for the "Standings" tab; by composite power
        (currentRank, already sorted) for "Power"; by all-play wins for
@@ -30,6 +36,9 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
         }
         if (tab === 'allplay') {
             return [...rankings].sort((a, b) => b.allPlayWins - a.allPlayWins);
+        }
+        if (tab === 'luck') {
+            return [...rankings].sort((a, b) => b.luck - a.luck);
         }
         return rankings; // power = already by currentRank
     }, [rankings, tab]);
@@ -48,12 +57,7 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
             .slice(0, 4);
     }, [rankings]);
 
-    /* Luck index = actual wins - expected wins (from all-play %). */
-    const luckRows = useMemo(() => {
-        return rankings.map((r) => {
-            return { ...r, luck: scheduleLuck(r) };
-        });
-    }, [rankings]);
+    const luckRows = useMemo(() => [...rankings].sort((a, b) => b.luck - a.luck), [rankings]);
 
     /* Power Trend chart geometry: top 4 teams across all weeks. */
     const trendChart = useMemo(() => {
@@ -72,6 +76,12 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
         }));
     }, [rankings, weeksPlayed, rosters?.length]);
 
+    if (!rankings.length && loading) {
+        return <p role="status" className="bg-bg-1 rounded-xl border border-line p-8 text-center text-sm text-text-dim">Loading standings…</p>;
+    }
+    if (!rankings.length && error) {
+        return <ErrorState className="py-12" message="Could not load the season's scores. Check your connection and try again." onRetry={onRetry} />;
+    }
     if (!rankings.length) {
         return (
             <section className="space-y-3">
@@ -151,7 +161,7 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
                 {/* Main table */}
                 <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
                     {/* Desktop column headers — match the row template exactly */}
-                    <div className="hidden md:grid grid-cols-[40px_36px_1fr_60px_70px_70px_80px_50px] gap-2 font-mono text-2xs uppercase tracking-wider text-text-mute font-bold border-b border-line px-4 py-2.5 bg-bg-2">
+                    <div className="hidden md:grid grid-cols-[40px_36px_1fr_60px_70px_70px_80px_60px] gap-2 font-mono text-2xs uppercase tracking-wider text-text-mute font-bold border-b border-line px-4 py-2.5 bg-bg-2">
                         <span>#</span>
                         <span />
                         <span>Team</span>
@@ -159,7 +169,7 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
                         <span className="text-right">PF</span>
                         <span className="text-right">PA</span>
                         <span className="text-right">PWR</span>
-                        <span className="text-right">Δ</span>
+                        <span className="text-right">{LAST_COLUMN[tab] || 'Δ'}</span>
                     </div>
 
                     {sortedRows.map((row, i) => {
@@ -173,7 +183,7 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
                                     onClick={() => navigate(`/league/${league.league_id}/team/${row.rosterId}`)}
                                     title={`View ${row.name}'s team`}
                                     aria-label={`View ${row.name}'s team`}
-                                    className={`group w-full text-left grid items-center gap-2 px-4 py-2.5 hover:bg-bg-2/60 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal grid-cols-[40px_28px_1fr_50px] md:grid-cols-[40px_36px_1fr_60px_70px_70px_80px_50px] ${
+                                    className={`group w-full text-left grid items-center gap-2 px-4 py-2.5 hover:bg-bg-2/60 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal grid-cols-[40px_28px_1fr_60px] md:grid-cols-[40px_36px_1fr_60px_70px_70px_80px_60px] ${
                                         isMe ? 'bg-bg-2/40' : ''
                                     } border-b border-line/60`}
                                 >
@@ -215,10 +225,12 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
                                         </div>
                                     </div>
                                     <div className="text-right min-w-[40px]">
-                                        <Trend v={row.rankChange} />
+                                        {tab === 'luck' ? <LuckValue value={row.luck} />
+                                            : tab === 'allplay' ? <span className="tnum text-xs font-bold text-text">{row.allPlayWins}-{row.allPlayLosses}</span>
+                                                : <Trend v={row.rankChange} />}
                                     </div>
                                 </button>
-                                {i + 1 === playoffSize && (
+                                {tab === 'standings' && i + 1 === playoffSize && (
                                     <div className="font-mono text-2xs uppercase tracking-wider text-signal font-bold text-center py-1.5 px-4 border-b border-line/60 bg-signal/5">
                                         — Playoff Cut · Top {playoffSize} —
                                     </div>
@@ -302,9 +314,7 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
                                 <li key={r.rosterId} className="grid grid-cols-[24px_1fr_60px] gap-2 items-center py-1">
                                     <Pip seed={r.rosterId} name={r.name} size={20} />
                                     <span className="text-xs text-text truncate">{r.name}</span>
-                                    <span className={`font-mono text-xs text-right tnum font-bold ${r.luck > 0 ? 'text-good' : r.luck < 0 ? 'text-bad' : 'text-text-mute'}`}>
-                                        {r.luck > 0 ? '+' : ''}{r.luck.toFixed(1)} luck
-                                    </span>
+                                    <LuckValue value={r.luck} />
                                 </li>
                             ))}
                         </ul>
@@ -314,6 +324,12 @@ const StandingsPower = ({ league, rosters, users, seasonMatchups, currentUserId,
         </section>
     );
 };
+
+const LuckValue = ({ value }) => (
+    <span className={`block text-right text-xs tnum font-bold ${value > 0 ? 'text-good' : value < 0 ? 'text-bad' : 'text-text-mute'}`}>
+        {value > 0 ? '+' : ''}{value.toFixed(1)}
+    </span>
+);
 
 const SectionShell = ({ title, sub, children }) => (
     <section className="bg-bg-1 rounded-xl border border-line p-4 shadow-card">

@@ -1,22 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router-dom';
 import StandingsPower from '../features/analytics/components/StandingsPower';
 import { useSeasonMatchups } from '../features/analytics/hooks/useSeasonMatchups';
 
 const StandingsPage = () => {
     const ctx = useOutletContext();
-    const { league, rosters, users, state, user, currentWeek } = ctx || {};
-    const anchorWeek = currentWeek || state?.display_week || state?.week || 1;
-    const [selectedWeek, setSelectedWeek] = useState(anchorWeek);
-
-    useEffect(() => { setSelectedWeek(anchorWeek); }, [anchorWeek]);
+    const { league, rosters, users, state, user, completedWeek } = ctx || {};
+    // Standings stop at the regular season, and only finished weeks count.
+    const lastWeek = Math.max(1, Math.min(completedWeek || 1, (league?.settings?.playoff_week_start || 19) - 1));
+    const [chosenWeek, setChosenWeek] = useState(null);
+    const selectedWeek = Math.min(chosenWeek || lastWeek, lastWeek);
+    const queryClient = useQueryClient();
 
     const isHistoricalSeason = league?.season && state?.season &&
         Number(league.season) < Number(state.season);
-    const anchorLabel = isHistoricalSeason ? '(Final)' : '(Current)';
+    const anchorLabel = isHistoricalSeason ? '(Final)' : '(Latest)';
 
-    const { seasonMatchups } = useSeasonMatchups(league?.league_id, selectedWeek);
-    const weekOptions = Array.from({ length: 18 }, (_, i) => i + 1);
+    const { seasonMatchups, loading, error } = useSeasonMatchups(league?.league_id, selectedWeek);
+    const weekOptions = Array.from({ length: lastWeek }, (_, i) => i + 1);
 
     return (
         <div className="space-y-4">
@@ -27,11 +29,11 @@ const StandingsPage = () => {
                         className="bg-transparent text-sm font-semibold text-text border-none focus:ring-0 focus:outline-none cursor-pointer py-1 pr-6 tnum"
                         aria-label="Through week"
                         value={selectedWeek}
-                        onChange={(e) => setSelectedWeek(Number(e.target.value))}
+                        onChange={(e) => setChosenWeek(Number(e.target.value))}
                     >
                         {weekOptions.map((w) => (
                             <option key={w} value={w}>
-                                {w}{w === anchorWeek ? ` ${anchorLabel}` : ''}
+                                {w}{w === lastWeek ? ` ${anchorLabel}` : ''}
                             </option>
                         ))}
                     </select>
@@ -44,6 +46,9 @@ const StandingsPage = () => {
                 seasonMatchups={seasonMatchups}
                 currentUserId={user?.user_id}
                 week={selectedWeek}
+                loading={loading}
+                error={error}
+                onRetry={() => queryClient.refetchQueries({ queryKey: ['leagueMatchups', league?.league_id] })}
             />
         </div>
     );
