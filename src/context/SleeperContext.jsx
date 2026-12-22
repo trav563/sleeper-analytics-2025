@@ -65,6 +65,7 @@ export const SleeperProvider = ({ children }) => {
     /** Forget this user on this device — needed on shared machines. */
     const signOut = useCallback(() => {
         historyRequest.current++;
+        setLoading(false); // the superseded history request never clears it
         clearLocalUserData();
         setUser(null);
         setViewedTeams({});
@@ -139,6 +140,7 @@ export const SleeperProvider = ({ children }) => {
     /** Set the active history chain. Used by LeagueLayout when navigating between leagues. */
     const selectActiveChain = useCallback((chain) => {
         historyRequest.current++;
+        setLoading(false);
         setLeagueHistory(chain || []);
     }, []);
 
