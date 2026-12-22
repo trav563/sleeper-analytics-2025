@@ -7,6 +7,7 @@ import { cn } from '../../lib/utils';
 import { useTheme } from '../../context/ThemeContext';
 import LeagueSheet from './LeagueSheet';
 import { leagueSections } from './leagueSections';
+import { pageKey } from '../../utils/pageKey';
 
 const Navbar = () => {
     const { user, leagues, leagueHistory, getLeagues, signOut, season } = useSleeper();
@@ -63,6 +64,12 @@ const Navbar = () => {
     ];
 
     const activeLeague = leagueHistory?.find(l => l.league_id === leagueId) || leagues.find(l => l.league_id === leagueId);
+    // Tapping the tab you are on goes back to its first view, then to the top.
+    const reselect = (e, href) => {
+        if (pageKey(location.pathname) !== href) return;
+        if (location.pathname === href && !location.search) e.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     const mobileItems = [
         { href: `/league/${leagueId}`, label: 'Home', icon: LayoutDashboard, active: isActive('') },
         { href: `/league/${leagueId}/matchup`, label: 'Matchup', icon: Swords, active: isActive('matchup') },
@@ -243,7 +250,7 @@ const Navbar = () => {
         {leagueId && <nav aria-label="Primary mobile navigation" className="mobile-bottom-nav md:hidden fixed inset-x-0 bottom-0 z-50 border-t border-line bg-bg-1/95 backdrop-blur">
             <div className="grid grid-cols-5">{mobileItems.map(item => (
                 <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined}
-                    onClick={e => { if (location.pathname === item.href) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }}
+                    onClick={e => reselect(e, item.href)}
                     className={`relative flex flex-col items-center justify-center gap-1 min-h-[60px] text-xs font-semibold ${item.active ? 'text-signal' : 'text-text-dim'}`}>
                     {item.active && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-signal" aria-hidden="true" />}
                     <item.icon className="w-5 h-5" aria-hidden="true" />{item.label}

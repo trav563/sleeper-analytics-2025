@@ -293,7 +293,12 @@
 button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible {
     outline: 2px solid var(--signal-text); outline-offset: 3px;
 }
+/* Tapping a chart point focuses its whole layer; the chart itself keeps its ring. */
+.recharts-layer:focus, .recharts-layer:focus-visible { outline: none !important; }
+/* The 10px caps labels are unreadable at arm's length, so phones get 12px with
+   tighter tracking to take about the same width. */
 @media (max-width: 767px) {
+    :root { --text-2xs: 12px; --tracking-wide: 0.02em; --tracking-wider: 0.04em; }
     /* Clear the fixed bottom bar and the phone's home indicator. */
     .app-shell { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 }
