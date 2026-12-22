@@ -7,12 +7,12 @@ import { fetchLeagueTransactions } from '../../../utils/sleeper';
  * Cached aggressively — past trades are immutable.
  */
 export function useTradeHistory(leagueId) {
-    const { data: trades, isLoading } = useQuery({
+    const { data: trades, isLoading, error, refetch } = useQuery({
         queryKey: ['tradeHistory', leagueId],
         queryFn: async () => {
             const weeks = Array.from({ length: 18 }, (_, i) => i + 1);
             const results = await Promise.all(
-                weeks.map(w => fetchLeagueTransactions(leagueId, w).catch(() => []))
+                weeks.map(w => fetchLeagueTransactions(leagueId, w))
             );
             const seen = new Set();
             return results
@@ -29,5 +29,5 @@ export function useTradeHistory(leagueId) {
         staleTime: 60 * 60 * 1000,
     });
 
-    return { trades: trades || [], loading: isLoading };
+    return { trades: trades || [], loading: isLoading, error, refetch };
 }

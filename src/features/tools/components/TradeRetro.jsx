@@ -8,6 +8,7 @@ import { ordinal } from '../utils/pickLedger';
 import { displayTeamName, avatarUrl } from '../../../utils/nflData';
 import { buildOwnerLookup } from '../../../utils/leagueMath';
 import { Pip } from '../../../components/ui/Pip';
+import ErrorState from '../../../components/ui/ErrorState';
 import { Skeleton } from '../../../components/ui/Skeleton';
 
 const fmtDate = (ms) => {
@@ -20,7 +21,7 @@ const fmtDate = (ms) => {
  * who's ahead now, not who looked good at the time.
  */
 const TradeRetro = ({ leagueId, league, rosters, users, players }) => {
-    const { trades, loading } = useTradeHistory(leagueId);
+    const { trades, loading, error, refetch } = useTradeHistory(leagueId);
 
     const { data: marketValues, snapshot: marketSnapshot } = useMarketValues(league, rosters?.length);
 
@@ -74,7 +75,7 @@ const TradeRetro = ({ leagueId, league, rosters, users, players }) => {
                 sides,
                 verdict: sides.some(s => s.total == null) || !marketSnapshot?.trustworthy ? { label: 'Incomplete market values', tone: 'text-text-dim' } : edgePct < 8
                     ? { label: 'Even', tone: 'text-text-mute' }
-                    : { label: `${displayTeamName(leader?.owner)} ahead +${edgePct}%`, tone: 'text-good' },
+                    : { label: `${displayTeamName(leader?.owner, leader?.rosterId)} ahead +${edgePct}%`, tone: 'text-good' },
             };
         });
     }, [trades, players, marketValues, getOwner, marketSnapshot]);
@@ -91,6 +92,8 @@ const TradeRetro = ({ leagueId, league, rosters, users, players }) => {
             </div>
         </section>
     );
+
+    if (error && !trades.length) return <ErrorState className="py-12" message="Could not load this season's trades. Check your connection and try again." onRetry={refetch} />;
 
     return (
         <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
@@ -125,9 +128,9 @@ const TradeRetro = ({ leagueId, league, rosters, users, players }) => {
                                             {side.owner?.avatar ? (
                                                 <img src={avatarUrl(side.owner.avatar)} alt="" loading="lazy" className="w-6 h-6 rounded-full ring-1 ring-line shrink-0" />
                                             ) : (
-                                                <Pip seed={side.owner?.user_id ?? side.rosterId} name={displayTeamName(side.owner)} size={24} />
+                                                <Pip seed={side.owner?.user_id ?? side.rosterId} name={displayTeamName(side.owner, side.rosterId)} size={24} />
                                             )}
-                                            <span className="text-sm font-semibold text-text truncate">{displayTeamName(side.owner)}</span>
+                                            <span className="text-sm font-semibold text-text truncate">{displayTeamName(side.owner, side.rosterId)}</span>
                                             <span className="ml-auto font-mono text-xs tnum text-signal">{side.total?.toLocaleString() ?? '—'}</span>
                                         </div>
                                         {side.assets.length === 0 ? (
