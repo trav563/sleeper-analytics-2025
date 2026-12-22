@@ -1,9 +1,9 @@
-import { assignLineup, gameHasStarted, SLOT_ELIGIBILITY } from './lineupAssignment.js';
+import { assignLineup, gameHasStarted, IDP_SLOTS, SLOT_ELIGIBILITY } from './lineupAssignment.js';
 import { ownedPlayerIds } from './valuation.js';
 
 export function optimizeRoster({ roster, players, slots, projections, games, now = Date.now() }) {
     if (!roster || !slots) return { unavailable: 'Choose a roster.' };
-    if (slots.some(s => !['BN', 'IR'].includes(s) && !SLOT_ELIGIBILITY[s])) return { unavailable: 'This lineup has unsupported slots; no changes have been recommended.' };
+    if (slots.some(s => !['BN', 'IR'].includes(s) && (!SLOT_ELIGIBILITY[s] || IDP_SLOTS.includes(s)))) return { unavailable: 'This lineup has unsupported slots; no changes have been recommended.' };
     if (!Object.keys(games || {}).length || !Object.keys(projections || {}).length) return { unavailable: 'Waiting for game status and projections before recommending legal moves.' };
     const changeable = game => game && !['STATUS_UNKNOWN', 'STATUS_POSTPONED', 'STATUS_CANCELED'].includes(game.statusName)
         && Number.isFinite(Date.parse(game.kickoff)) && !gameHasStarted(game, now);

@@ -1,4 +1,4 @@
-import { assignLineup, SLOT_ELIGIBILITY } from './lineupAssignment.js';
+import { assignLineup, IDP_SLOTS, SLOT_ELIGIBILITY } from './lineupAssignment.js';
 import { ownedPlayerIds, tradeWindowOpen, valuationSettings } from './valuation.js';
 
 export const TRADE_VALUE_TOLERANCE = 0.15;
@@ -50,7 +50,7 @@ const percentile = (list, v) => list.length > 1 ? list.filter(x => x < v).length
 function buildModel({ league, rosters, players, snapshot, winNowSnapshot, picks = [] }) {
     const slots = (league.roster_positions || []).filter(s => SLOT_ELIGIBILITY[s] && !['K', 'DEF'].includes(s));
     if (!slots.length) return null;
-    if ((league.roster_positions || []).some(s => !['BN', 'IR'].includes(s) && !SLOT_ELIGIBILITY[s])) return null;
+    if ((league.roster_positions || []).some(s => !['BN', 'IR'].includes(s) && (!SLOT_ELIGIBILITY[s] || IDP_SLOTS.includes(s)))) return null;
     const { isDynasty } = valuationSettings(league, rosters.length);
     const winNowFallback = isDynasty && !trustworthyMarket(winNowSnapshot);
     const winNow = isDynasty && !winNowFallback ? winNowSnapshot.values : snapshot.values;

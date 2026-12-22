@@ -158,3 +158,15 @@ describe('perfect week summary', () => {
         expect(summary.byManager).toEqual([]);
     });
 });
+
+describe('leagues that start defensive players', () => {
+    const slots = ['QB', 'LB', 'IDP_FLEX', 'BN'];
+    const players = { q: { position: 'QB' }, l1: { position: 'ILB', fantasy_positions: ['LB'] }, d1: { position: 'DE', fantasy_positions: ['DL'] }, d2: { position: 'CB', fantasy_positions: ['DB'] } };
+    const points = { q: 20, l1: 10, d1: 8, d2: 3 };
+    it('finds a perfect week when every defensive slot was right', () => {
+        expect(isPerfectWeek(matchup(['q', 'l1', 'd1'], points), slots, players)).toBe(true);
+    });
+    it('still rejects a wrong defensive start', () => {
+        expect(isPerfectWeek(matchup(['q', 'l1', 'd2'], points), slots, players)).toBe(false);
+    });
+});

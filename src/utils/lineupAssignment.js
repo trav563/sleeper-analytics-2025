@@ -2,7 +2,12 @@ export const SLOT_ELIGIBILITY = {
     QB: ['QB'], RB: ['RB'], WR: ['WR'], TE: ['TE'], K: ['K'], DEF: ['DEF'],
     FLEX: ['RB', 'WR', 'TE'], WRRB_FLEX: ['WR', 'RB'], REC_FLEX: ['WR', 'TE'],
     SUPER_FLEX: ['QB', 'RB', 'WR', 'TE'],
+    DL: ['DL'], LB: ['LB'], DB: ['DB'], IDP_FLEX: ['DL', 'LB', 'DB'],
 };
+
+/** Individual defensive slots: scored exactly like the rest, but trade and lineup
+ * advice declines them, having no market values and unverified projections. */
+export const IDP_SLOTS = ['DL', 'LB', 'DB', 'IDP_FLEX'];
 
 export function eligibleForSlot(player, slot) {
     return (player.fantasy_positions || [player.position]).some(p => SLOT_ELIGIBILITY[slot]?.includes(p));
