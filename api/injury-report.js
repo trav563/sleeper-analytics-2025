@@ -7,13 +7,14 @@
 // Proxied rather than fetched in the browser: the release URL redirects to
 // objects.githubusercontent.com, which is not in vercel.json's CSP, and
 // trimming here turns a 479 KB CSV into ~6 KB gzipped.
+import { onlyParams, validSeason } from './_query.js';
+
 const RELEASE = season =>
     `https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_${season}.csv`;
 
 // Team defenses are not individuals, so they never appear on an injury report.
 const FANTASY_POSITIONS = new Set(['QB', 'RB', 'WR', 'TE', 'K', 'FB']);
 const DESIGNATIONS = new Set(['Out', 'Doubtful', 'Questionable']);
-const SEASON = /^\d{4}$/;
 
 /** RFC 4180 enough for this file: report_primary_injury contains commas. */
 export function parseCsv(text) {
@@ -58,7 +59,7 @@ export function trimReport(records) {
 export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
     const { season } = req.query || {};
-    if (!SEASON.test(String(season))) return res.status(400).json({ error: 'Missing or invalid required fields' });
+    if (!onlyParams(req.query, ['season']) || !validSeason(season)) return res.status(400).json({ error: 'Missing or invalid required fields' });
     try {
         const upstream = await fetch(RELEASE(season));
         // A season nflverse has not published yet is empty, not an outage.

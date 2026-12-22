@@ -100,7 +100,7 @@ describe('GET the report', () => {
     });
     it('treats an unpublished season as empty rather than an outage', async () => {
         fakeWorld({ status: 404 });
-        const res = await get({ season: '2030' });
+        const res = await get({ season: String(new Date().getFullYear() + 1) });
         expect(res.statusCode).toBe(200);
         expect(res.body.weeks).toEqual({});
         expect(res.headers['Cache-Control']).toContain('s-maxage=3600');

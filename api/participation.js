@@ -16,12 +16,13 @@
 //
 // Proxied rather than fetched in the browser for the payload: 18 weekly dumps
 // are ~20 MB upstream, and the ids of those who played are ~17 KB gzipped.
+import { onlyParams, validSeason } from './_query.js';
+
 const STATS = (season, week) => `https://api.sleeper.app/v1/stats/nfl/regular/${season}/${week}`;
 
 // Every regular season since 2021 is 18 weeks. A week not played yet comes back
 // as {}, so asking for all of them costs a cheap empty response, not an error.
 const WEEKS = 18;
-const SEASON = /^\d{4}$/;
 
 /** The ids of players credited with a game. */
 export function playedIn(stats) {
@@ -105,7 +106,7 @@ export function leftEarlyIn(statsByWeek) {
 export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
     const { season } = req.query || {};
-    if (!SEASON.test(String(season))) return res.status(400).json({ error: 'Missing or invalid required fields' });
+    if (!onlyParams(req.query, ['season']) || !validSeason(season)) return res.status(400).json({ error: 'Missing or invalid required fields' });
     try {
         const weeks = {};
         const statsByWeek = {};

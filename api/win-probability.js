@@ -2,6 +2,7 @@
 // scale with leagues rather than with how many people are viewing them.
 // POST: marks a league as recently opened, which is what gets it sampled.
 import { checkRateLimit, clientIp } from './_rateLimit.js';
+import { onlyParams, validSeason } from './_query.js';
 import { redisPipeline, sampleKey, LEAGUES_KEY, META_KEY, TRACKING_WINDOW_MS } from './_redis.js';
 
 const SLEEPER_BASE = 'https://api.sleeper.app/v1';
@@ -11,7 +12,7 @@ const LEAGUE_ID = /^\d{1,30}$/;
 async function readSamples(req, res) {
     const { leagueId, season, week: rawWeek } = req.query || {};
     const week = Number(rawWeek);
-    if (!LEAGUE_ID.test(String(leagueId)) || !/^\d{4}$/.test(String(season)) || !Number.isInteger(week) || week < 1 || week > 18) {
+    if (!onlyParams(req.query, ['leagueId', 'season', 'week']) || !LEAGUE_ID.test(String(leagueId)) || !validSeason(season) || !Number.isInteger(week) || week < 1 || week > 18) {
         return res.status(400).json({ error: 'Missing or invalid required fields' });
     }
     const [flat] = await redisPipeline([['HGETALL', sampleKey(leagueId, season, week)]]);
