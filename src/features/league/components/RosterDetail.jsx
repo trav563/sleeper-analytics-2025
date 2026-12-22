@@ -262,8 +262,6 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                     <HeroStat label={`Record · through W${ranking?.throughWeek ?? 0}`} value={ranking?.record ?? '—'} />
                     <HeroStat label="Power rank" value={myRank != null ? `#${myRank}` : '—'} tone={myRank === 1 ? 'signal' : 'text'} />
                     <HeroStat label="PF" value={pf} />
-                    <HeroStat label="Playoff" value="—" />
-                    <HeroStat label="Streak" value="—" />
                 </div>
             </header>
 

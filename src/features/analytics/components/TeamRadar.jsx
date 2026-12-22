@@ -180,6 +180,8 @@ const TeamRadar = ({ leagueId, currentWeek, rosters, players, userRosterId, user
                             </>
                         )}
                         <Legend
+                            // Gold text is unreadable on white; the swatch carries the colour.
+                            formatter={name => <span style={{ color: theme.color.textDim }}>{name}</span>}
                             wrapperStyle={{
                                 color: theme.color.textDim,
                                 fontFamily: 'var(--font-mono)',
