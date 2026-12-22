@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { classifyInjury, isDSTStarterId } from '../../../utils/nflData';
 import { Pip } from '../../../components/ui/Pip';
+import { Dialog, DialogContent, DialogTitle } from '../../../components/ui/Dialog';
 
 const STATUS_TONE = {
     OK: 'text-good',
@@ -14,18 +14,6 @@ const POSITION_ORDER = {
 };
 
 const TeamLineupModal = ({ team, matchup, players, onClose, byeTeamsThisWeek, league }) => {
-    const closeRef = useRef(null);
-
-    // Escape-to-close + move focus into the dialog on open. Guarded inside the
-    // effect (not via early return) so hook order stays stable.
-    useEffect(() => {
-        if (!team || !matchup) return;
-        const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
-        document.addEventListener('keydown', onKey);
-        closeRef.current?.focus();
-        return () => document.removeEventListener('keydown', onKey);
-    }, [team, matchup, onClose]);
-
     if (!team || !matchup) return null;
 
     // Use league's roster_positions if available, otherwise fall back to standard positions
@@ -90,17 +78,8 @@ const TeamLineupModal = ({ team, matchup, players, onClose, byeTeamsThisWeek, le
     });
 
     return (
-        <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-            onClick={onClose}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="lineup-modal-title"
-        >
-            <div
-                className="bg-bg-1 rounded-xl shadow-pop max-w-lg w-full max-h-[90vh] overflow-y-auto border border-line"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <Dialog open onOpenChange={onClose} side="bottom">
+            <DialogContent side="bottom" className="bg-bg-1 md:max-w-lg border border-line">
                 <div className="p-5">
                     <header className="flex justify-between items-center gap-3 mb-4">
                         <div className="flex items-center gap-3 min-w-0">
@@ -117,11 +96,10 @@ const TeamLineupModal = ({ team, matchup, players, onClose, byeTeamsThisWeek, le
                                 <div className="font-mono text-2xs uppercase tracking-wider text-text-mute">
                                     Starting Lineup
                                 </div>
-                                <h2 id="lineup-modal-title" className="font-display text-lg font-bold text-text truncate">{team.name}</h2>
+                                <DialogTitle className="font-display text-lg font-bold text-text truncate">{team.name}</DialogTitle>
                             </div>
                         </div>
                         <button
-                            ref={closeRef}
                             type="button"
                             onClick={onClose}
                             aria-label="Close"
@@ -167,8 +145,8 @@ const TeamLineupModal = ({ team, matchup, players, onClose, byeTeamsThisWeek, le
                         </button>
                     </div>
                 </div>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 };
 

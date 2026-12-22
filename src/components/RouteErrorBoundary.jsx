@@ -4,8 +4,8 @@ import ErrorState from './ui/ErrorState';
 /**
  * Per-route error boundary so a crash inside one feature renders a recoverable
  * error panel instead of blanking the whole app (the only boundary before this
- * was the app-level one in main.jsx). Key it by route path so navigating away
- * clears a caught error automatically.
+ * was the app-level one in main.jsx). Pass the route path as resetKey so
+ * navigating away clears a caught error without remounting a healthy page.
  */
 class RouteErrorBoundary extends Component {
     constructor(props) {
@@ -19,6 +19,10 @@ class RouteErrorBoundary extends Component {
 
     componentDidCatch(error, info) {
         console.error('Route render error:', error, info?.componentStack);
+    }
+
+    componentDidUpdate(previous) {
+        if (this.state.hasError && previous.resetKey !== this.props.resetKey) this.setState({ hasError: false });
     }
 
     render() {
