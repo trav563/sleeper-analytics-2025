@@ -196,10 +196,10 @@ const DynastyWindow = ({ league, rosters, users, players, tradedPicks, drafts, c
                             {t.owner?.avatar ? (
                                 <img src={avatarUrl(t.owner.avatar)} alt="" loading="lazy" className="w-7 h-7 rounded-full ring-1 ring-line shrink-0" />
                             ) : (
-                                <Pip seed={t.owner?.user_id ?? t.rosterId} name={displayTeamName(t.owner)} size={28} />
+                                <Pip seed={t.owner?.user_id ?? t.rosterId} name={displayTeamName(t.owner, t.rosterId)} size={28} />
                             )}
                             <div className="min-w-0 flex-1">
-                                <div className="text-sm font-semibold text-text truncate">{displayTeamName(t.owner)}</div>
+                                <div className="text-sm font-semibold text-text truncate">{displayTeamName(t.owner, t.rosterId)}</div>
                                 <div className="font-mono text-2xs text-text-mute tnum">
                                     {t.avgAge ? `${t.avgAge.toFixed(1)} avg age` : '—'}
                                 </div>

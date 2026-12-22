@@ -38,7 +38,7 @@ const LeaguePulse = ({ league, week, viewMatchups, rosters, users, players, comp
                 {[a, b].map(m => {
                     const roster = rosters?.find(r => r.roster_id === m.roster_id);
                     const owner = users?.find(u => u.user_id === roster?.owner_id);
-                    const name = displayTeamName(owner) || `Team ${m.roster_id}`;
+                    const name = displayTeamName(owner, m.roster_id);
                     return <div key={m.roster_id} className="flex items-center gap-2">
                         <Link to={`/league/${league?.league_id}/team/${m.roster_id}`} className="min-h-11 min-w-0 flex-1 flex items-center gap-2 text-xs hover:text-signal">
                             {owner?.avatar ? <img src={avatarUrl(owner.avatar)} alt="" className="w-5 h-5 rounded-full shrink-0" /> : <Pip seed={m.roster_id} name={name} size={20} />}
@@ -48,7 +48,7 @@ const LeaguePulse = ({ league, week, viewMatchups, rosters, users, players, comp
                     </div>;
                 })}
                 <Link to={`/league/${league?.league_id}/matchup/${week}?roster=${a.roster_id}`} className="inline-flex min-h-11 items-center text-xs font-semibold text-text-dim hover:text-signal"
-                    aria-label={`View Week ${week} matchup for ${displayTeamName(users?.find(u => u.user_id === rosters?.find(r => r.roster_id === a.roster_id)?.owner_id))}`}>
+                    aria-label={`View Week ${week} matchup for ${displayTeamName(users?.find(u => u.user_id === rosters?.find(r => r.roster_id === a.roster_id)?.owner_id), a.roster_id)}`}>
                     View matchup
                 </Link>
             </article>)}

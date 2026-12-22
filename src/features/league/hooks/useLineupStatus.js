@@ -117,7 +117,7 @@ export function useLineupStatus(week, users, rosters, matchups, players, season)
             out.push({
                 roster_id: m.roster_id,
                 owner_id: roster?.owner_id,
-                name: displayTeamName(owner),
+                name: displayTeamName(owner, m.roster_id),
                 avatar: avatarUrl(owner?.avatar || null, "thumbs"),
                 status,
                 flagged,

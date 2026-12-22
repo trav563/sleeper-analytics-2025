@@ -82,7 +82,7 @@ const DashboardPage = () => {
                         >
                             {rosters?.map((r) => (
                                 <option key={r.roster_id} value={r.roster_id}>
-                                    {displayTeamName(users?.find(u => u.user_id === r.owner_id)) || `Team ${r.roster_id}`}
+                                    {displayTeamName(users?.find(u => u.user_id === r.owner_id), r.roster_id)}
                                 </option>
                             ))}
                         </select>

@@ -20,7 +20,7 @@ export function useSeasonSuperlatives(league, seasonMatchups, rosters, users, pl
             if (!managerStats[rosterId]) {
                 const user = getUserForRoster(rosterId);
                 managerStats[rosterId] = {
-                    manager: displayTeamName(user),
+                    manager: displayTeamName(user, rosterId),
                     avatar: user?.avatar,
                     robberyCount: 0,
                     totalBenchPoints: 0,

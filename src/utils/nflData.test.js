@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyInjury } from './nflData';
+import { displayTeamName, classifyInjury } from './nflData';
 
 // Field combinations taken verbatim from a live GET /players/nfl pull.
 // Sleeper splits availability across two fields with different vocabularies:
@@ -54,5 +54,16 @@ describe('classifyInjury', () => {
     it('is case- and whitespace-insensitive', () => {
         expect(classifyInjury({ injury_status: '  ir  ' })).toBe('INCOMPLETE');
         expect(classifyInjury({ status: 'INJURED RESERVE' })).toBe('INCOMPLETE');
+    });
+});
+
+describe('displayTeamName', () => {
+    it('names an ownerless roster by its number, never "undefined"', () => {
+        expect(displayTeamName(undefined, 4)).toBe('Team 4');
+        expect(displayTeamName(null)).toBe('Unowned team');
+    });
+    it('prefers the manager’s own team name', () => {
+        expect(displayTeamName({ user_id: '9', display_name: 'Pat', metadata: { team_name: 'Bench Mob' } }, 4)).toBe('Bench Mob');
+        expect(displayTeamName({ user_id: '9', display_name: 'Pat' }, 4)).toBe('Pat');
     });
 });

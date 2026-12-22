@@ -178,7 +178,7 @@ const DynastyLandscape = ({ rosters, users, players, league, state, currentWeek 
 
             return {
                 rosterId: roster.roster_id,
-                name: displayTeamName(owner),
+                name: displayTeamName(owner, roster.roster_id),
                 avatar: avatarUrl(owner?.avatar),
                 age: parseFloat(avgAge.toFixed(1)),
                 production: parseFloat(productionMetric.toFixed(1)),
@@ -429,7 +429,7 @@ const DynastyLandscape = ({ rosters, users, players, league, state, currentWeek 
         if (!selectedTrailRosterId) return '';
         const r = rosters?.find((x) => x.roster_id === selectedTrailRosterId);
         const u = users?.find((x) => x.user_id === r?.owner_id);
-        return displayTeamName(u);
+        return displayTeamName(u, r?.roster_id);
     })();
 
     const trailColor = TEAM_HUE(selectedTrailRosterId);
@@ -491,7 +491,7 @@ const DynastyLandscape = ({ rosters, users, players, league, state, currentWeek 
                                 const u = users?.find((u) => u.user_id === r.owner_id);
                                 return (
                                     <option key={r.roster_id} value={r.roster_id}>
-                                        {displayTeamName(u)}
+                                        {displayTeamName(u, r.roster_id)}
                                     </option>
                                 );
                             })}

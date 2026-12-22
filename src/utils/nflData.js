@@ -97,11 +97,13 @@ export function teamLogoUrl(teamAbbr) {
 }
 
 /**
- * Get display name for a team/user
+ * Get display name for a team/user. A roster nobody owns has no user, so pass
+ * its roster id to name it "Team 4" rather than leaving it unnamed.
  */
-export function displayTeamName(user) {
+export function displayTeamName(user, rosterId) {
     return (
-        user?.metadata?.team_name || user?.display_name || user?.username || `Team ${user?.user_id}`
+        user?.metadata?.team_name || user?.display_name || user?.username
+        || (rosterId != null ? `Team ${rosterId}` : user?.user_id ? `Team ${user.user_id}` : 'Unowned team')
     );
 }
 

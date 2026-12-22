@@ -142,9 +142,9 @@ const SeasonOutlook = ({ league, roster, users, rosters, odds, isProjection, ran
                                 <li
                                     key={o.week}
                                     className="font-mono text-2xs px-2 py-1 rounded-sm bg-bg-2 border border-line text-text-dim"
-                                    title={`Week ${o.week} vs ${displayTeamName(oppUser)}`}
+                                    title={`Week ${o.week} vs ${displayTeamName(oppUser, oppRoster?.roster_id)}`}
                                 >
-                                    W{o.week} · {displayTeamName(oppUser).slice(0, 12)}
+                                    W{o.week} · {displayTeamName(oppUser, oppRoster?.roster_id).slice(0, 12)}
                                 </li>
                             );
                         })}

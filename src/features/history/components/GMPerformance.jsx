@@ -204,7 +204,7 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                     >
                         {rosters.map(r => (
                             <option key={r.roster_id} value={r.roster_id}>
-                                {displayTeamName(users.find(u => u.user_id === r.owner_id))}
+                                {displayTeamName(users.find(u => u.user_id === r.owner_id), r.roster_id)}
                             </option>
                         ))}
                     </select>
@@ -220,10 +220,10 @@ const GMPerformance = ({ league, players, users, rosters }) => {
                             className="w-12 h-12 rounded-full ring-1 ring-line"
                         />
                     ) : (
-                        <Pip seed={selectedRosterId ?? 'team'} name={displayTeamName(selectedOwner)} size={48} />
+                        <Pip seed={selectedRosterId ?? 'team'} name={displayTeamName(selectedOwner, selectedRosterId)} size={48} />
                     )}
                     <div className="min-w-0">
-                        <h3 className="font-display text-lg font-bold text-text truncate">{displayTeamName(selectedOwner)}</h3>
+                        <h3 className="font-display text-lg font-bold text-text truncate">{displayTeamName(selectedOwner, selectedRosterId)}</h3>
                         {!isEmpty && (
                             <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-2xs uppercase tracking-wider mt-1">
                                 <span className="text-good"><span className="tnum">{summary.wins}</span> Steals</span>

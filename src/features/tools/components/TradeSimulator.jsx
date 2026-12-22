@@ -19,7 +19,7 @@ export default function TradeSimulator({ league, rosters, users, players }) {
     const { snapshot, isLoading, refetch } = useMarketValues(league, rosters.length);
     const season = Number(league.season) - 1;
     const { data: stats } = useQuery({ queryKey: ['seasonStats', String(season)], queryFn: () => fetchSleeper(`/stats/nfl/regular/${season}`), staleTime: 3600000 });
-    const ownerName = id => displayTeamName(users.find(u => u.user_id === rosters.find(r => r.roster_id === id)?.owner_id));
+    const ownerName = id => displayTeamName(users.find(u => u.user_id === rosters.find(r => r.roster_id === id)?.owner_id), id);
     const sides = useMemo(() => form.teams.map(id => {
         const roster = rosters.find(r => r.roster_id === id);
         return ownedPlayerIds(roster).map(pid => {

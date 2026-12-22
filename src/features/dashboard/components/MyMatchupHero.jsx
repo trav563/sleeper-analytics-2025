@@ -36,7 +36,7 @@ const ROSTER_HUE = (rosterId) => (Number(rosterId || 0) * 47) % 360;
                     type="button"
                     onClick={goTeam}
                     className="shrink-0 rounded-full transition-all hover:ring-2 hover:ring-signal/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-                    aria-label={`View ${displayTeamName(user)}`}
+                    aria-label={`View ${displayTeamName(user, roster?.roster_id)}`}
                 >
                     {user?.avatar ? (
                         <img
@@ -45,7 +45,7 @@ const ROSTER_HUE = (rosterId) => (Number(rosterId || 0) * 47) % 360;
                             className="w-12 h-12 md:w-[72px] md:h-[72px] rounded-full ring-1 ring-line"
                         />
                     ) : (
-                        <Pip seed={roster?.roster_id} name={displayTeamName(user)} size={48} />
+                        <Pip seed={roster?.roster_id} name={displayTeamName(user, roster?.roster_id)} size={48} />
                     )}
                 </button>
                 <div className="min-w-0 w-full md:w-auto">
@@ -57,7 +57,7 @@ const ROSTER_HUE = (rosterId) => (Number(rosterId || 0) * 47) % 360;
                         onClick={goTeam}
                         className={`block font-display text-sm md:text-xl font-bold tracking-snug text-text truncate w-full max-w-full md:max-w-[280px] mx-auto hover:text-signal transition-colors duration-fast ${mirror ? 'md:ml-auto md:mx-0 md:text-right' : 'md:mx-0 md:text-left'}`}
                     >
-                        {displayTeamName(user)}
+                        {displayTeamName(user, roster?.roster_id)}
                     </button>
                     <div
                         className={`tnum font-display text-4xl md:text-[72px] font-extrabold tracking-tight leading-none mt-1 ${isWinning ? 'text-signal' : 'text-text'}`}

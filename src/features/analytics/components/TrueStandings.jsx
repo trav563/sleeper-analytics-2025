@@ -23,7 +23,7 @@ const TrueStandings = ({ league, leagueId, currentWeek, rosters, users }) => {
 
             return {
                 ...stat, ownerId,
-                name: displayTeamName(owner),
+                name: displayTeamName(owner, stat.rosterId),
                 avatar: avatarUrl(owner?.avatar),
                 actualRecord: `${stat.wins}-${stat.losses}${stat.ties > 0 ? `-${stat.ties}` : ''}`,
                 allPlayRecord: `${stat.allPlayWins}-${stat.allPlayLosses}${stat.allPlayTies > 0 ? `-${stat.allPlayTies}` : ''}`,

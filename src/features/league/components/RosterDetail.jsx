@@ -236,7 +236,7 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                     {owner?.avatar ? (
                         <img src={avatarUrl(owner.avatar)} alt="" className="w-14 h-14 md:w-16 md:h-16 rounded-full ring-2 ring-signal shrink-0" />
                     ) : (
-                        <Pip seed={roster.roster_id} name={displayTeamName(owner)} size={56} ring />
+                        <Pip seed={roster.roster_id} name={displayTeamName(owner, roster.roster_id)} size={56} ring />
                     )}
                     <div className="min-w-0">
                         <div className="font-mono text-2xs uppercase tracking-wider text-text-mute">
@@ -246,7 +246,7 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                             )}
                         </div>
                         <h1 className="font-display text-2xl md:text-3xl font-extrabold tracking-snug text-text truncate">
-                            {displayTeamName(owner)}
+                            {displayTeamName(owner, roster.roster_id)}
                         </h1>
                         <div className="flex flex-wrap gap-3 mt-2 font-mono text-2xs uppercase tracking-wider text-text-dim">
                             <span><span className="tnum text-text">{ranking ? ranking.record : '—'}</span> Record · through W{ranking?.throughWeek ?? 0}</span>

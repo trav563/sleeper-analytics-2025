@@ -61,7 +61,7 @@ export default function TradeFinder({ league, rosters, users, players, state, tr
     const strategies = useMemo(() => snapshot?.trustworthy ? classifyTeams({ league, rosters, players, snapshot, winNowSnapshot: winNow.snapshot, picks }) : {}, [league, rosters, players, snapshot, winNow.snapshot, picks]);
     const offers = useMemo(() => generateTradeCandidates({ league, rosters, players, snapshot, winNowSnapshot: winNow.snapshot, picks, rosterId, mode: shape, state, strategyOverride: override === 'auto' ? null : override }),
         [league, rosters, players, snapshot, winNow.snapshot, picks, rosterId, shape, state, override]);
-    const teamName = id => displayTeamName(users.find(u => u.user_id === rosters.find(r => r.roster_id === id)?.owner_id));
+    const teamName = id => displayTeamName(users.find(u => u.user_id === rosters.find(r => r.roster_id === id)?.owner_id), id);
     const loading = isLoading || (settings.isDynasty && winNow.isLoading);
     const assetDetail = (p, holder) => p.kind === 'pick'
         ? `Draft pick · ${p.original_owner_id === holder ? 'own' : `via ${teamName(p.original_owner_id)}`}`

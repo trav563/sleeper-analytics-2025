@@ -28,7 +28,7 @@ export function toSeasonViews(leagueHistory, historicalMatchups, users) {
                     const user = findUser(roster?.owner_id);
                     return {
                         key: roster?.owner_id || `roster-${rosterId}`,
-                        name: displayTeamName(user),
+                        name: displayTeamName(user, rosterId),
                         avatar: user?.avatar,
                     };
                 },

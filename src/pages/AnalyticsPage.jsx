@@ -45,7 +45,7 @@ const AnalyticsPage = () => {
                         const rosterUser = users?.find(u => u.user_id === roster.owner_id);
                         return (
                             <option key={roster.roster_id} value={roster.roster_id}>
-                                {displayTeamName(rosterUser)}
+                                {displayTeamName(rosterUser, roster.roster_id)}
                             </option>
                         );
                     })}
@@ -64,7 +64,7 @@ const AnalyticsPage = () => {
                                 const rosterUser = users?.find(u => u.user_id === roster.owner_id);
                                 return (
                                     <option key={roster.roster_id} value={roster.roster_id}>
-                                        {displayTeamName(rosterUser)}
+                                        {displayTeamName(rosterUser, roster.roster_id)}
                                     </option>
                                 );
                             })}
@@ -98,7 +98,7 @@ const AnalyticsPage = () => {
                     players={players}
                     userRosterId={selectedRosterId}
                     opponentRosterId={comparisonMode === 'h2h' ? opponentRosterId : null}
-                    opponentTeamName={comparisonMode === 'h2h' ? displayTeamName(opponentUser) : null}
+                    opponentTeamName={comparisonMode === 'h2h' ? displayTeamName(opponentUser, opponentRosterId) : null}
                     users={users}
                     headerExtras={positionalControls}
                 />

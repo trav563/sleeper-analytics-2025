@@ -87,7 +87,7 @@ const InjuryLuck = ({ league, leagueId, currentWeek, rosters, users, players }) 
             const owner = users?.find(u => u.user_id === roster?.owner_id);
             return {
                 ...entry,
-                name: displayTeamName(owner),
+                name: displayTeamName(owner, entry.rosterId),
                 ownerId: owner?.user_id,
                 burden: mid > 0 ? entry.valueWeightedOutWeeks / mid : null,
             };

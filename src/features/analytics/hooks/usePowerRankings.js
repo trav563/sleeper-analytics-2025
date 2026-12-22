@@ -25,7 +25,7 @@ export function computePowerRankings(seasonMatchups, rosters, users, league) {
     return { weeksPlayed, ranked: latest.some(t => t.gamesPlayed > 0), rankings: latest.map(t => {
         const owner = users?.find(u => u.user_id === rosters.find(r => r.roster_id === t.rosterId)?.owner_id);
         const trend = trends[t.rosterId], currentRank = trend.at(-1).rank, prevRank = trend.at(-2)?.rank ?? currentRank;
-        return { ...t, ownerId: owner?.user_id, name: displayTeamName(owner), avatar: avatarUrl(owner?.avatar),
+        return { ...t, ownerId: owner?.user_id, name: displayTeamName(owner, t.rosterId), avatar: avatarUrl(owner?.avatar),
             pf: t.totalPoints, pa: t.opponentPoints, trend, currentRank, prevRank, rankChange: prevRank - currentRank };
     }) };
 }

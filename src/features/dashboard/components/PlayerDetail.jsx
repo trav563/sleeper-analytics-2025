@@ -167,8 +167,8 @@ const PlayerDetail = ({ player, players, league, rosters, users, state, currentW
         },
         {
             label: 'Status',
-            value: ownerUser ? 'Rostered' : 'FA',
-            tone: ownerUser ? 'text' : 'good',
+            value: ownerRoster ? 'Rostered' : 'FA',
+            tone: ownerRoster ? 'text' : 'good',
         },
         {
             label: 'Rank',
@@ -254,14 +254,14 @@ const PlayerDetail = ({ player, players, league, rosters, users, state, currentW
                             {oppTeam
                                 ? <>{live?.isHome ? 'vs' : '@'} {oppTeam}{live?.displayClock ? <> · <span className="tnum text-signal-2">{live.statusName === 'STATUS_FINAL' ? 'Final' : `Q${live.period} ${live.displayClock}`}</span></> : ''}</>
                                 : <span>{seasonType === 'pre' ? 'Preseason' : `Week ${week}`}</span>}
-                            {ownerUser && ownerRoster && (
+                            {ownerRoster && (
                                 <> · Rostered by{' '}
                                     <button
                                         type="button"
                                         onClick={() => navigate(`/league/${leagueId}/team/${ownerRoster.roster_id}`)}
                                         className="text-text-dim hover:text-signal underline-offset-2 hover:underline transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal rounded-sm"
                                     >
-                                        {displayTeamName(ownerUser)}
+                                        {displayTeamName(ownerUser, ownerRoster.roster_id)}
                                     </button>
                                 </>
                             )}
@@ -362,9 +362,9 @@ const PlayerDetail = ({ player, players, league, rosters, users, state, currentW
                     <section className="bg-bg-1 rounded-xl border border-line p-4 md:p-5 shadow-card">
                         <header className="font-display text-md font-semibold text-text mb-3">In the League</header>
                         <p className="text-sm text-text-dim leading-relaxed mb-3">
-                            {ownerUser ? (
+                            {ownerRoster ? (
                                 <>
-                                    Owner: <span className="text-text font-semibold">{displayTeamName(ownerUser)}</span>
+                                    Owner: <span className="text-text font-semibold">{displayTeamName(ownerUser, ownerRoster.roster_id)}</span>
                                 </>
                             ) : ownership != null ? (
                                 <>Currently a free agent.</>

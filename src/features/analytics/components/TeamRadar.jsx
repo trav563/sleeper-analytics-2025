@@ -30,7 +30,7 @@ const TeamRadar = ({ leagueId, currentWeek, rosters, players, userRosterId, user
         const roster = rosters.find(r => r.roster_id === userRosterId);
         if (!roster) return 'Selected Team';
         const user = users?.find(u => u.user_id === roster.owner_id);
-        return displayTeamName(user);
+        return displayTeamName(user, userRosterId);
     }, [rosters, userRosterId, users]);
 
     const data = useMemo(() => {

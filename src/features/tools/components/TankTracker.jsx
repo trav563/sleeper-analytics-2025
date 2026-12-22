@@ -172,7 +172,7 @@ const TankTracker = ({ rosters, users, tradedPicks, drafts, league, players, cur
                                                                 className="w-8 h-8 rounded-full ring-1 ring-line"
                                                             />
                                                         ) : (
-                                                            <Pip seed={row.currentRosterId ?? 'team'} name={displayTeamName(row.currentOwner)} size={32} />
+                                                            <Pip seed={row.currentRosterId ?? 'team'} name={displayTeamName(row.currentOwner, row.currentRosterId)} size={32} />
                                                         )}
                                                         {row.isTraded && (
                                                             <div className="absolute -top-1 -right-1 w-3 h-3 bg-signal rounded-full ring-2 ring-bg" />
@@ -180,11 +180,11 @@ const TankTracker = ({ rosters, users, tradedPicks, drafts, league, players, cur
                                                     </div>
                                                     <div className="min-w-0">
                                                         <div className={`font-semibold truncate ${row.isTraded ? 'text-signal' : 'text-text'}`}>
-                                                            {displayTeamName(row.currentOwner)}
+                                                            {displayTeamName(row.currentOwner, row.currentRosterId)}
                                                         </div>
                                                         {row.isTraded && (
                                                             <div className="font-mono text-2xs uppercase tracking-wider text-text-mute sm:hidden">
-                                                                via {displayTeamName(row.originalOwner)}
+                                                                via {displayTeamName(row.originalOwner, row.originalRosterId)}
                                                             </div>
                                                         )}
                                                     </div>
@@ -201,9 +201,9 @@ const TankTracker = ({ rosters, users, tradedPicks, drafts, league, players, cur
                                                             {row.originalOwner?.avatar ? (
                                                                 <img src={avatarUrl(row.originalOwner.avatar)} alt="" className="w-4 h-4 rounded-full" />
                                                             ) : (
-                                                                <Pip seed={row.originalRosterId ?? 'orig'} name={displayTeamName(row.originalOwner)} size={16} />
+                                                                <Pip seed={row.originalRosterId ?? 'orig'} name={displayTeamName(row.originalOwner, row.originalRosterId)} size={16} />
                                                             )}
-                                                            <span className="truncate max-w-[120px]">{displayTeamName(row.originalOwner)}</span>
+                                                            <span className="truncate max-w-[120px]">{displayTeamName(row.originalOwner, row.originalRosterId)}</span>
                                                         </div>
                                                     </div>
                                                 ) : (
