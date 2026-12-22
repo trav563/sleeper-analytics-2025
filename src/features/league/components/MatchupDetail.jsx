@@ -1,9 +1,10 @@
 import { leagueRecords } from '../../../utils/leagueRecords';
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { displayTeamName, avatarUrl } from '../../../utils/nflData';
-import { findOpponent, noOpponentLabel } from '../../../utils/findOpponent';
+import { findOpponent, headToHeadGames, noOpponentLabel } from '../../../utils/findOpponent';
 import { WinProbabilityBadge } from '../../../components/ui/WinProbabilityBadge';
 import { Pip } from '../../../components/ui/Pip';
 import { PlayerHeadshot } from '../../../components/ui/PlayerHeadshot';
@@ -14,7 +15,8 @@ import { useGameLiveDetails } from '../../dashboard/hooks/useGameLiveDetails';
 import { useWeekProjections } from '../hooks/useWeekProjections';
 import { useWinProbabilitySamples } from '../hooks/useWinProbabilityHistory';
 import { matchupProbabilityPoints } from '../../../lib/winProbabilityHistory';
-import { fetchLeagueMatchups } from '../../../utils/sleeper';
+import { fetchLeagueRosters } from '../../../utils/sleeper';
+import { useSeasonMatchups } from '../../analytics/hooks/useSeasonMatchups';
 import { matchupStatus, remainingStarters } from '../../../lib/matchupStatus';
 import { projectMatchup, starterPoints, gamePhase, formatProjection, estimateUnavailableMessage } from '../../../lib/liveProjection';
 import { WinProbabilityChart } from './WinProbabilityChart';
@@ -38,7 +40,6 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
     const records = leagueRecords(rosters, seasonMatchups, league);
     const recordLabel = id => { if (recordsLoading) return 'Record loading…'; if (recordsError) return 'Record unavailable'; const r = records.find(t => t.rosterId === id); return `${r?.complete ? r.record : '—'} · through W${r?.throughWeek ?? 0}`; };
     const [tab, setTab] = useState('side');
-    const [seriesHistory, setSeriesHistory] = useState([]);
 
     const { details: liveDetails, error: gameError } = useGameLiveDetails(week, league?.season);
     const gameStatuses = useMemo(() => {
@@ -85,51 +86,25 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
         return { myRoster, myMatchup, oppRoster, oppMatchup, myUser, oppUser };
     }, [viewMatchups, rosters, users, selectedRosterId]);
 
-    /* Pull h2h history for these two rosters across the season (cheap — just iterate seasonMatchups). */
-    const h2hHistory = useMemo(() => {
-        if (!myRoster || !oppRoster || !seasonMatchups) return [];
-        const out = [];
-        Object.entries(seasonMatchups).forEach(([wk, ms]) => {
-            if (!Array.isArray(ms)) return;
-            const me = ms.find((m) => m.roster_id === myRoster.roster_id);
-            const opp = ms.find((m) => m.roster_id === oppRoster.roster_id);
-            if (me && opp && me.matchup_id === opp.matchup_id && me.matchup_id != null) {
-                if ((me.points || 0) === 0 && (opp.points || 0) === 0) return;
-                out.push({
-                    week: Number(wk),
-                    me: me.points || 0,
-                    opp: opp.points || 0,
-                });
-            }
-        });
-        return out.sort((a, b) => a.week - b.week);
-    }, [myRoster, oppRoster, seasonMatchups]);
+    const h2hHistory = useMemo(
+        () => headToHeadGames(seasonMatchups, myRoster?.roster_id, oppRoster?.roster_id),
+        [seasonMatchups, myRoster, oppRoster]
+    );
 
-    /* Optional: pull last season's matchups against same opponent (best-effort). */
-    useEffect(() => {
-        const prevLeagueId = league?.previous_league_id;
-        if (!prevLeagueId || !myRoster || !oppRoster) return;
-        let cancelled = false;
-        (async () => {
-            try {
-                const recent = [];
-                for (let w = 1; w <= 17; w++) {
-                    const data = await fetchLeagueMatchups(prevLeagueId, w);
-                    if (!Array.isArray(data)) continue;
-                    const me = data.find((m) => m.roster_id === myRoster.roster_id);
-                    const opp = data.find((m) => m.roster_id === oppRoster.roster_id);
-                    if (me && opp && me.matchup_id === opp.matchup_id && me.matchup_id != null) {
-                        if ((me.points || 0) === 0 && (opp.points || 0) === 0) continue;
-                        recent.push({ season: 'prev', week: w, me: me.points || 0, opp: opp.points || 0 });
-                    }
-                }
-                if (!cancelled) setSeriesHistory(recent);
-            } catch (err) {
-                if (!cancelled) console.warn('Failed to load prior season h2h', err);
-            }
-        })();
-        return () => { cancelled = true; };
-    }, [league?.previous_league_id, myRoster, oppRoster]);
+    /* Last season's meetings, fetched only once History is opened. Roster ids
+       can change hands between seasons, so both sides are matched by owner. */
+    const prevLeagueId = tab === 'history' && oppRoster ? league?.previous_league_id : null;
+    const { data: prevRosters, isLoading: prevRostersLoading } = useQuery({
+        queryKey: ['leagueRosters', prevLeagueId], queryFn: () => fetchLeagueRosters(prevLeagueId),
+        enabled: !!prevLeagueId, staleTime: Infinity,
+    });
+    const { seasonMatchups: prevMatchups, loading: prevMatchupsLoading, error: prevError } = useSeasonMatchups(prevLeagueId, 17);
+    const historyLoading = !!prevLeagueId && (prevRostersLoading || prevMatchupsLoading);
+    const seriesHistory = useMemo(() => {
+        const idOf = roster => prevRosters?.find(r => r.owner_id && r.owner_id === roster?.owner_id)?.roster_id;
+        return headToHeadGames(prevMatchups, idOf(myRoster), idOf(oppRoster))
+            .map(g => ({ ...g, season: Number(league?.season) - 1 }));
+    }, [prevRosters, prevMatchups, myRoster, oppRoster, league?.season]);
 
     const allHistory = useMemo(
         () => [...seriesHistory, ...h2hHistory.filter((g) => g.week !== week)].slice(-4).reverse(),
@@ -363,12 +338,12 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                             type="button"
                             onClick={() => myRoster && navigate(`/league/${league?.league_id}/team/${myRoster.roster_id}`)}
                             className="shrink-0 rounded-full transition-all hover:ring-2 hover:ring-signal/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-                            aria-label={`View ${displayTeamName(myUser)}`}
+                            aria-label={`View ${displayTeamName(myUser, myRoster?.roster_id)}`}
                         >
                             {myUser?.avatar ? (
                                 <img src={avatarUrl(myUser.avatar)} alt="" className="w-12 h-12 md:w-20 md:h-20 rounded-full ring-1 ring-line" />
                             ) : (
-                                <Pip seed={myRoster?.roster_id} name={displayTeamName(myUser)} size={48} />
+                                <Pip seed={myRoster?.roster_id} name={displayTeamName(myUser, myRoster?.roster_id)} size={48} />
                             )}
                         </button>
                         <div className="min-w-0 w-full md:w-auto">
@@ -380,7 +355,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                                 onClick={() => myRoster && navigate(`/league/${league?.league_id}/team/${myRoster.roster_id}`)}
                                 className="block font-display text-sm md:text-lg font-bold text-text truncate w-full max-w-full md:max-w-[320px] mx-auto md:mx-0 hover:text-signal transition-colors duration-fast md:text-left"
                             >
-                                {displayTeamName(myUser)}
+                                {displayTeamName(myUser, myRoster?.roster_id)}
                             </button>
                             <div
                                 className={`tnum font-display text-4xl md:text-6xl font-extrabold tracking-tight leading-none mt-2 ${winning ? 'text-signal' : 'text-text'}`}
@@ -403,12 +378,12 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                             type="button"
                             onClick={() => oppRoster && navigate(`/league/${league?.league_id}/team/${oppRoster.roster_id}`)}
                             className="shrink-0 rounded-full transition-all hover:ring-2 hover:ring-signal/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-                            aria-label={`View ${displayTeamName(oppUser)}`}
+                            aria-label={`View ${displayTeamName(oppUser, oppRoster?.roster_id)}`}
                         >
                             {oppUser?.avatar ? (
                                 <img src={avatarUrl(oppUser.avatar)} alt="" className="w-12 h-12 md:w-20 md:h-20 rounded-full ring-1 ring-line" />
                             ) : (
-                                <Pip seed={oppRoster?.roster_id} name={displayTeamName(oppUser)} size={48} />
+                                <Pip seed={oppRoster?.roster_id} name={displayTeamName(oppUser, oppRoster?.roster_id)} size={48} />
                             )}
                         </button>
                         <div className="min-w-0 w-full md:w-auto">
@@ -420,7 +395,7 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                                 onClick={() => oppRoster && navigate(`/league/${league?.league_id}/team/${oppRoster.roster_id}`)}
                                 className="block font-display text-sm md:text-lg font-bold text-text truncate w-full max-w-full md:max-w-[320px] mx-auto md:mx-0 md:ml-auto hover:text-signal transition-colors duration-fast md:text-right"
                             >
-                                {displayTeamName(oppUser)}
+                                {displayTeamName(oppUser, oppRoster?.roster_id)}
                             </button>
                             <div
                                 className={`tnum font-display text-4xl md:text-6xl font-extrabold tracking-tight leading-none mt-2 ${!winning ? 'text-signal' : 'text-text'}`}
@@ -543,8 +518,8 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
                                 myRosterId={myRoster?.roster_id}
                                 oppRosterId={oppRoster?.roster_id}
                                 winProb={winProb}
-                                myName={displayTeamName(myUser)}
-                                oppName={displayTeamName(oppUser)}
+                                myName={displayTeamName(myUser, myRoster?.roster_id)}
+                                oppName={displayTeamName(oppUser, oppRoster?.roster_id)}
                                 myHue={myHue}
                                 oppHue={oppHue}
                             />
@@ -600,7 +575,9 @@ const MatchupDetail = ({ league, rosters, users, players, week, currentNFLWeek, 
             {oppMatchup && tab === 'history' && (
                 <section className="bg-bg-1 rounded-xl border border-line p-5 shadow-card">
                     <header className="font-display text-md font-semibold text-text mb-3">Head-to-Head History</header>
-                    {allHistory.length === 0 ? (
+                    {historyLoading && <p role="status" className="text-sm text-text-dim mb-2">Loading last season…</p>}
+                    {prevError && <p role="status" className="text-sm text-warn mb-2">Last season’s games could not load.</p>}
+                    {allHistory.length === 0 ? !historyLoading && (
                         <p className="font-mono text-xs uppercase tracking-wider text-text-mute">
                             No prior meetings on record yet.
                         </p>
@@ -636,10 +613,10 @@ const PairRow = ({ roster, user, score, winning }) => (
         {user?.avatar ? (
             <img src={avatarUrl(user.avatar)} alt="" loading="lazy" className="w-5 h-5 rounded-full ring-1 ring-line shrink-0" />
         ) : (
-            <Pip seed={roster?.roster_id} name={displayTeamName(user)} size={20} />
+            <Pip seed={roster?.roster_id} name={displayTeamName(user, roster?.roster_id)} size={20} />
         )}
         <span className={`text-xs truncate ${winning ? 'text-text font-semibold' : 'text-text-dim'}`}>
-            {displayTeamName(user)}
+            {displayTeamName(user, roster?.roster_id)}
         </span>
         <span className={`tnum text-sm font-bold tracking-tight ${winning ? 'text-signal' : 'text-text'}`}>
             {score.toFixed(1)}

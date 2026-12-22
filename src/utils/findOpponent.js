@@ -12,3 +12,14 @@ export function findOpponent(matchups, mine) {
 /** Why a team has no opponent: nobody is paired yet, or just this team isn't. */
 export const noOpponentLabel = matchups =>
     (matchups || []).every(m => m.matchup_id == null) ? 'Matchups not set yet' : 'No opponent this week';
+
+/** Every scored meeting between two rosters in one season, in week order. */
+export const headToHeadGames = (weeks, myId, oppId) => {
+    if (!weeks || myId == null || oppId == null) return [];
+    return Object.entries(weeks).flatMap(([wk, ms]) => {
+        const me = (ms || []).find((m) => m.roster_id === myId);
+        const opp = findOpponent(ms, me);
+        if (opp?.roster_id !== oppId || (!me.points && !opp.points)) return [];
+        return [{ week: Number(wk), me: me.points || 0, opp: opp.points || 0 }];
+    }).sort((a, b) => a.week - b.week);
+};

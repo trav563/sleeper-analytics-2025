@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import samples from '../../research/sleeper-live-projections/samples.json';
 import MyMatchupHero from '../features/dashboard/components/MyMatchupHero';
 import MatchupDetail from '../features/league/components/MatchupDetail';
@@ -37,7 +38,7 @@ function fixture() {
         users: [{ user_id: 'u1', display_name: 'Gerry' }, { user_id: 'u2', display_name: 'Creed' }] };
 }
 
-const render = (Component, props) => renderToStaticMarkup(<MemoryRouter><Component {...props} /></MemoryRouter>);
+const render = (Component, props) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Component {...props} /></MemoryRouter></QueryClientProvider>);
 
 describe('Dashboard and Matchup projection integration', () => {
     it('explains overtime in both views without discarding original forecasts', () => {
