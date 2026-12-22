@@ -1,3 +1,4 @@
+import { withScoreOverrides } from './matchupScores';
 import { readPlayersCache, writePlayersCache } from './playersCache';
 import { rateLimitedFetch } from './rateLimitedFetch';
 
@@ -91,7 +92,7 @@ export const fetchLeagueRosters = async (leagueId, opts) => {
 export const fetchLeagueMatchups = async (leagueId, week, fresh = false, opts) => {
     // All viewers can reuse a CDN entry within a 30-second freshness window.
     const bust = fresh ? `?_=${Math.floor(Date.now() / 30_000)}` : '';
-    return fetchSleeper(`/league/${leagueId}/matchups/${week}${bust}`, opts);
+    return withScoreOverrides(await fetchSleeper(`/league/${leagueId}/matchups/${week}${bust}`, opts));
 };
 
 /**

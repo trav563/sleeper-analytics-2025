@@ -5,6 +5,7 @@
 // Leagues run in batches 30 seconds apart within one invocation. That pacing,
 // not the average rate, is what keeps a large run under Sleeper's 1000
 // calls/minute guidance.
+import { withScoreOverrides } from '../src/utils/matchupScores.js';
 import { timingSafeEqual } from 'node:crypto';
 import { espnScoreboardUrl, parseGameDetails } from '../src/lib/espnScoreboard.js';
 import { gamePhase } from '../src/lib/liveProjection.js';
@@ -68,7 +69,7 @@ async function sampleBatch({ leagueIds, season, week, at, players, rawProjection
             if (meta?.season !== season) continue;
             try {
                 // Same 30-second CDN bust as the browser, or scores can lag the edge cache.
-                const matchups = await fetchJSON(`${SLEEPER_BASE}/league/${leagueId}/matchups/${week}?_=${Math.floor(Date.now() / 30_000)}`);
+                const matchups = withScoreOverrides(await fetchJSON(`${SLEEPER_BASE}/league/${leagueId}/matchups/${week}?_=${Math.floor(Date.now() / 30_000)}`));
                 const sample = sampleLeagueProbabilities({ matchups, players, rawProjections, scoringSettings: meta.scoring, games });
                 if (!Object.keys(sample).length) continue;
                 const key = sampleKey(leagueId, season, week);
