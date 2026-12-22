@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isSeasonStarted, deriveCurrentWeek } from './seasonState';
+import { isSeasonStarted, deriveCurrentWeek, lastCompletedWeek } from './seasonState';
 
 const league = (season, playoffWeekStart = 15) => ({
     season: String(season),
@@ -45,7 +45,22 @@ describe('deriveCurrentWeek', () => {
 
     it('uses the NFL display week once the season is under way', () => {
         expect(deriveCurrentWeek(league(2026), regular)).toBe(5);
-        expect(deriveCurrentWeek(league(2026), postseason)).toBe(16);
+    });
+
+    it('stays on the last fantasy week through the NFL playoffs', () => {
+        // Sleeper restarts the week count in January, so display_week is 1 again.
+        const january = { season: '2026', season_type: 'post', week: 1, display_week: 1 };
+        const scored = { season: '2026', settings: { playoff_week_start: 15, last_scored_leg: 16 } };
+        expect(deriveCurrentWeek(scored, january)).toBe(16);
+        expect(deriveCurrentWeek(league(2026), january)).toBe(17);
+    });
+
+    it('treats a finished league as finished once the NFL offseason begins', () => {
+        const done = { ...league(2026), status: 'complete' };
+        expect(isSeasonStarted(done, offseason)).toBe(true);
+        expect(lastCompletedWeek(done, offseason)).toBe(18);
+        expect(deriveCurrentWeek(done, offseason)).toBe(17);
+        expect(isSeasonStarted({ ...done, status: 'pre_draft' }, offseason)).toBe(false);
     });
 
     it('anchors past seasons to the last regular-season week', () => {
