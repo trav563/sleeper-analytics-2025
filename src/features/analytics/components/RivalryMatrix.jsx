@@ -8,6 +8,7 @@ import { Button } from '../../../components/ui/Button';
 import { useRivalries } from '../hooks/useRivalries';
 import RivalryManagerTable from './RivalryManagerTable';
 import {
+    ownersByRoster,
     pairKey,
     bucketRivalries,
     buildManagerSplits,
@@ -100,7 +101,7 @@ const RivalryMatrix = ({
     const currentOwnerIds = useMemo(() => {
         const currentSeason = leagueHistory?.[0]?.rosters;
         const ids = currentSeason
-            ? Object.keys(currentSeason)
+            ? Object.values(ownersByRoster(currentSeason))
             : (users || []).map((u) => u.user_id);
         return ids.filter(Boolean);
     }, [leagueHistory, users]);

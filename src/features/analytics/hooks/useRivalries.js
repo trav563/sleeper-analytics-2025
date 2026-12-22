@@ -5,6 +5,7 @@ import { fetchLeagueMatchups, fetchWinnersBracket, fetchNFLState } from '../../.
 import {
     buildRivalries,
     buildPlayoffKeys,
+    ownersByRoster,
     pairKey,
     DEFAULT_PLAYOFF_WEEK_START,
     MAX_SCORED_WEEK,
@@ -14,11 +15,7 @@ import {
 async function loadSeason(league, state) {
     const playoffWeekStart = league.playoff_week_start || DEFAULT_PLAYOFF_WEEK_START;
 
-    // league.rosters is keyed by owner_id, so invert it.
-    const rosterIdToOwnerId = {};
-    Object.entries(league.rosters || {}).forEach(([ownerId, roster]) => {
-        if (roster?.roster_id != null) rosterIdToOwnerId[roster.roster_id] = ownerId;
-    });
+    const rosterIdToOwnerId = ownersByRoster(league.rosters);
 
     const [weeks, bracket] = await Promise.all([
         Promise.all(

@@ -30,6 +30,14 @@ export const DEFAULT_PLAYOFF_WEEK_START = 15;
 /** Last week Sleeper scores; playoff rounds land inside this range. */
 export const MAX_SCORED_WEEK = 17;
 
+/**
+ * roster_id -> owner_id from a season's roster map. That map also has an entry
+ * per co-owner, so the owner comes from the roster itself, never from the key.
+ */
+export const ownersByRoster = (rosters) => Object.fromEntries(
+    Object.values(rosters || {}).filter((r) => r?.roster_id != null).map((r) => [r.roster_id, r.owner_id])
+);
+
 /** Stable key for an unordered pair of owner ids. */
 export function pairKey(a, b) {
     return a < b ? `${a}|${b}` : `${b}|${a}`;

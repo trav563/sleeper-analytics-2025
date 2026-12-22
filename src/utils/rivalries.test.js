@@ -15,6 +15,7 @@ import {
     MAX_SCORED_WEEK,
     MIN_BUCKET_MEETINGS,
     RIVALRY_BUCKETS,
+    ownersByRoster,
 } from './rivalries';
 
 const OWNERS = { 1: 'a', 2: 'b', 3: 'c', 4: 'd' };
@@ -806,5 +807,12 @@ describe('seasonTotals', () => {
     it('tolerates nullish input', () => {
         expect(seasonTotals(null, ['2025'])[0]).toEqual({ w: 0, l: 0, t: 0, g: 0 });
         expect(seasonTotals([], null)).toEqual([]);
+    });
+});
+
+describe('ownersByRoster', () => {
+    it('credits a co-owned team to its owner, whichever entry comes last', () => {
+        const team = { roster_id: 4, owner_id: 'owner', co_owners: ['helper'] };
+        expect(ownersByRoster({ owner: team, helper: team })).toEqual({ 4: 'owner' });
     });
 });
