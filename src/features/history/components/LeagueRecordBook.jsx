@@ -1,7 +1,9 @@
 import { lastCompletedWeek } from '../../../utils/seasonState';
 import { useState, useEffect, useMemo } from 'react';
 import { useSleeper } from '../../../context/SleeperContext';
-import { fetchLeagueMatchups, fetchLeagueUsers } from '../../../utils/sleeper';
+import { useQueryClient } from '@tanstack/react-query';
+import { fetchCompletedWeeks } from '../../analytics/hooks/useSeasonMatchups';
+import { fetchLeagueUsers } from '../../../utils/sleeper';
 import { Trophy, ArrowDown, TrendingUp, Minimize2, Loader2 } from 'lucide-react';
 import { avatarUrl } from '../../../utils/nflData';
 import { Pip } from '../../../components/ui/Pip';
@@ -82,6 +84,7 @@ const RecordCard = ({ title, icon: Icon, records, tone = 'text-text-dim' }) => {
 };
 
 const LeagueRecordBook = ({ users, state, leagueId, players }) => {
+    const queryClient = useQueryClient();
     const { leagueHistory, error: historyError, loadHistory } = useSleeper();
     const [historicalMatchups, setHistoricalMatchups] = useState({}); // league_id -> matchups
     const [loading, setLoading] = useState(false);
@@ -106,10 +109,8 @@ const LeagueRecordBook = ({ users, state, leagueId, players }) => {
                 const promises = leagueHistory.map(async (league) => {
                     // 18 covers every modern Sleeper season incl. late playoff weeks;
                     // unplayed weeks just come back empty.
-                    const weeks = Array.from({ length: lastCompletedWeek(league, state) }, (_, i) => i + 1);
-                    const weekPromises = weeks.map(w => fetchLeagueMatchups(league.league_id, w, false, { signal }));
                     const [weeksData, seasonUsers] = await Promise.all([
-                        Promise.all(weekPromises),
+                        fetchCompletedWeeks(queryClient, league.league_id, lastCompletedWeek(league, state)),
                         fetchLeagueUsers(league.league_id, { signal }).catch(() => []),
                     ]);
                     newHistory[league.league_id] = { weeks: weeksData, users: seasonUsers };
@@ -126,7 +127,7 @@ const LeagueRecordBook = ({ users, state, leagueId, players }) => {
 
         fetchAllHistory();
         return () => controller.abort();
-    }, [leagueHistory, state, retry]);
+    }, [leagueHistory, state, retry, queryClient]);
 
     const records = useMemo(() => {
         if (!leagueHistory || Object.keys(historicalMatchups).length === 0) return null;

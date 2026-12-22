@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchCompletedWeeks } from './useSeasonMatchups';
 import { lastCompletedWeek } from '../../../utils/seasonState';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { fetchLeagueMatchups, fetchWinnersBracket, fetchNFLState } from '../../../utils/sleeper';
+import { fetchWinnersBracket, fetchNFLState } from '../../../utils/sleeper';
 import {
     buildRivalries,
     buildPlayoffKeys,
@@ -12,17 +13,13 @@ import {
 } from '../../../utils/rivalries';
 
 /** Fetch every week plus the championship bracket for one season. */
-async function loadSeason(league, state) {
+async function loadSeason(queryClient, league, state) {
     const playoffWeekStart = league.playoff_week_start || DEFAULT_PLAYOFF_WEEK_START;
 
     const rosterIdToOwnerId = ownersByRoster(league.rosters);
 
     const [weeks, bracket] = await Promise.all([
-        Promise.all(
-            Array.from({ length: Math.min(MAX_SCORED_WEEK, lastCompletedWeek(league, state)) }, (_, i) =>
-                fetchLeagueMatchups(league.league_id, i + 1)
-            )
-        ),
+        fetchCompletedWeeks(queryClient, league.league_id, Math.min(MAX_SCORED_WEEK, lastCompletedWeek(league, state))),
         // Deliberately NOT caught. Sleeper returns a valid empty array for a
         // season with no postseason yet, so a rejection here is a genuine
         // failure. Swallowing it would silently reclassify every playoff game
@@ -39,7 +36,7 @@ async function loadSeason(league, state) {
     };
 }
 
-const loadSeasons = (leagueHistory, state) => Promise.all(leagueHistory.map(league => loadSeason(league, state)));
+const loadSeasons = (queryClient, leagueHistory, state) => Promise.all(leagueHistory.map(league => loadSeason(queryClient, league, state)));
 
 /**
  * Fetches every season in a league's history once, then derives head-to-head
@@ -51,6 +48,7 @@ const loadSeasons = (leagueHistory, state) => Promise.all(leagueHistory.map(leag
  * @param {string[]} currentOwnerIds - owners to include in the output.
  */
 export function useRivalries(leagueHistory, currentOwnerIds) {
+    const queryClient = useQueryClient();
     const { data: state, error: stateError } = useQuery({ queryKey: ['nflState'], queryFn: fetchNFLState, staleTime: 60000 });
     // One piece of state tagged with the chain it belongs to, so `loading` and
     // `error` are derived rather than stored — no setState in the effect body,
@@ -76,7 +74,7 @@ export function useRivalries(leagueHistory, currentOwnerIds) {
         let cancelled = false;
         let request = requestsRef.current.get(chainKey);
         if (!request) {
-            request = loadSeasons(leagueHistory, state);
+            request = loadSeasons(queryClient, leagueHistory, state);
             requestsRef.current.set(chainKey, request);
         }
 
@@ -105,7 +103,7 @@ export function useRivalries(leagueHistory, currentOwnerIds) {
         return () => {
             cancelled = true;
         };
-    }, [chainKey, leagueHistory, state]);
+    }, [chainKey, leagueHistory, state, queryClient]);
 
     const current = result?.chainKey === chainKey ? result : null;
     const seasons = current?.seasons ?? null;

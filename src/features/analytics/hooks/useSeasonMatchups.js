@@ -2,6 +2,19 @@ import { lastCompletedWeek } from '../../../utils/seasonState';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { fetchLeagueMatchups, fetchLeague, fetchNFLState } from '../../../utils/sleeper';
 
+/**
+ * The completed weeks of one season, through the same cache entries the hook
+ * below uses, so History, Rivalries and the season pages download a week once.
+ */
+export const fetchCompletedWeeks = (queryClient, leagueId, throughWeek) => Promise.all(
+    Array.from({ length: throughWeek }, (_, i) => queryClient.fetchQuery({
+        queryKey: ['leagueMatchups', leagueId, i + 1],
+        queryFn: () => fetchLeagueMatchups(leagueId, i + 1),
+        staleTime: 60 * 60 * 1000,
+        gcTime: 24 * 60 * 60 * 1000,
+    }))
+);
+
 export function useSeasonMatchups(leagueId, requestedWeek, { includeIncomplete = false } = {}) {
     const { data: league, error: leagueError } = useQuery({ queryKey: ['league', leagueId], queryFn: () => fetchLeague(leagueId), enabled: !!leagueId, staleTime: 3600000 });
     const { data: state, error: stateError } = useQuery({ queryKey: ['nflState'], queryFn: fetchNFLState, staleTime: 60000 });
