@@ -14,17 +14,15 @@ const MatchupPage = () => {
     const { league, rosters, users, players, state, matchups: currentWeekMatchups, user, currentWeek } = ctx || {};
     const currentNFLWeek = currentWeek || state?.display_week || state?.week || 1;
     const [searchParams] = useSearchParams();
-    const { roster, week: savedWeek, selectRoster, selectWeek } = useLeagueView(leagueId, rosters, user, currentNFLWeek);
+    const { roster, week: savedWeek, selectWeek } = useLeagueView(leagueId, rosters, user, currentNFLWeek);
     const week = validWeek(weekParam) ? Number(weekParam) : savedWeek;
     const requestedRoster = Number(searchParams.get('roster'));
     const selectedRosterId = rosters?.some(r => r.roster_id === requestedRoster) ? requestedRoster : roster?.roster_id;
     useEffect(() => { selectWeek(week); }, [week, selectWeek]);
-    useEffect(() => { if (selectedRosterId) selectRoster(selectedRosterId); }, [selectedRosterId, selectRoster]);
     const handleWeekChange = next => {
         if (validWeek(next)) navigate(`/league/${leagueId}/matchup/${Number(next)}?roster=${selectedRosterId}`);
     };
     const handleRosterChange = id => {
-        selectRoster(id);
         navigate(`/league/${leagueId}/matchup/${week}?roster=${id}`);
     };
     const { data, isLoading, error, refetch } = useQuery({

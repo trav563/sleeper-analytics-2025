@@ -23,7 +23,7 @@ import { fetchLeagueRosters } from '../utils/sleeper';
 
 /**
  * The team page. /my-team follows the league viewing selection, defaulting
- * to an owned roster. /team/:rosterId explicitly selects a roster. One implementation either way — the roster
+ * to an owned roster. /team/:rosterId only browses one; it never changes that selection. One implementation either way — the roster
  * view plus the analysis sections.
  */
 const MyTeamPage = () => {
@@ -33,14 +33,11 @@ const MyTeamPage = () => {
     const ctx = useOutletContext();
     const {
         league, rosters, users, players, state, user,
-        matchups: currentWeekMatchups, currentWeek, tradedPicks,
+        matchups: currentWeekMatchups, currentWeek, tradedPicks, drafts,
     } = ctx || {};
 
     const { roster: viewedRoster, selectRoster } = useLeagueView(league?.league_id, rosters, user, currentWeek);
     const roster = rosterId ? rosters?.find(r => r.roster_id === Number(rosterId)) : viewedRoster;
-    useEffect(() => {
-        if (rosterId && roster) selectRoster(roster.roster_id);
-    }, [rosterId, roster, selectRoster]);
 
     const isSuperflex = (league?.roster_positions || []).filter(p => p === 'QB' || p === 'SUPER_FLEX').length >= 2;
     const { seasonMatchups } = useSeasonMatchups(league?.league_id, currentWeek);
@@ -85,7 +82,7 @@ const MyTeamPage = () => {
 
     // Let visitors explicitly switch the shared league selection.
     if (rosters?.length && (choosingTeam || (!rosterId && !roster && !user?.user_id))) {
-        return <section className="space-y-4"><h1 className="text-2xl font-bold">Choose a team</h1><p className="text-sm text-text-dim">Select a roster to view its lineup, players, and dynasty assets.</p><div className="grid sm:grid-cols-2 gap-3">{rosters.map(r => <Link key={r.roster_id} to={`/league/${league.league_id}/team/${r.roster_id}`} className="min-h-12 p-4 bg-bg-1 border border-line rounded-lg text-sm font-semibold">{users?.find(u => u.user_id === r.owner_id)?.metadata?.team_name || users?.find(u => u.user_id === r.owner_id)?.display_name || `Team ${r.roster_id}`}</Link>)}</div></section>;
+        return <section className="space-y-4"><h1 className="text-2xl font-bold">Choose a team</h1><p className="text-sm text-text-dim">Select a roster to view its lineup, players, and dynasty assets.</p><div className="grid sm:grid-cols-2 gap-3">{rosters.map(r => <Link key={r.roster_id} to={`/league/${league.league_id}/my-team`} onClick={() => selectRoster(r.roster_id)} className="min-h-12 p-4 bg-bg-1 border border-line rounded-lg text-sm font-semibold">{users?.find(u => u.user_id === r.owner_id)?.metadata?.team_name || users?.find(u => u.user_id === r.owner_id)?.display_name || `Team ${r.roster_id}`}</Link>)}</div></section>;
     }
 
     if (rosters?.length && !roster) {
@@ -169,6 +166,7 @@ const MyTeamPage = () => {
                     roster={roster}
                     players={players}
                     tradedPicks={tradedPicks}
+                    drafts={drafts}
                     marketValues={marketValues}
                     isSuperflex={isSuperflex}
                 />

@@ -8,6 +8,8 @@ import { clearToolSession } from './toolSession';
  * (manager names, records, rosters) and previously grew without bound.
  */
 
+/** The team last chosen in each league. */
+export const VIEWED_TEAMS_KEY = 'viewed_teams';
 const AI_PREFIX = 'ai_analysis:';
 const AI_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -48,6 +50,7 @@ export function clearLocalUserData() {
     clearToolSession();
     try {
         localStorage.removeItem('sleeper_user');
+        localStorage.removeItem(VIEWED_TEAMS_KEY);
     } catch { /* ignore */ }
     removeByPrefix(AI_PREFIX);
     removeByPrefix('playoffOdds:');

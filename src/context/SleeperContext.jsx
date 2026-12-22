@@ -1,7 +1,7 @@
 import { createContext, useState, useContext, useCallback, useEffect, useMemo, useRef } from 'react';
 import { fetchUser, fetchUserLeagues } from '../utils/sleeper';
 import { fetchLeagueHistory } from '../services/sleeperEngine';
-import { clearLocalUserData, pruneAiAnalysisCache } from '../utils/localData';
+import { clearLocalUserData, pruneAiAnalysisCache, VIEWED_TEAMS_KEY } from '../utils/localData';
 
 const SleeperContext = createContext();
 
@@ -23,7 +23,12 @@ export const SleeperProvider = ({ children }) => {
         }
     });
 
-    const [viewedTeams, setViewedTeams] = useState({});
+    const [viewedTeams, setViewedTeams] = useState(() => {
+        try { return JSON.parse(localStorage.getItem(VIEWED_TEAMS_KEY)) || {}; } catch { return {}; }
+    });
+    useEffect(() => {
+        try { localStorage.setItem(VIEWED_TEAMS_KEY, JSON.stringify(viewedTeams)); } catch { /* Storage may be blocked. */ }
+    }, [viewedTeams]);
     const selectViewedTeam = useCallback((leagueId, rosterId) => setViewedTeams(prev => prev[leagueId] === rosterId ? prev : ({ ...prev, [leagueId]: rosterId })), []);
     const [viewedWeeks, setViewedWeeks] = useState({});
     const selectViewedWeek = useCallback((leagueId, week, anchor) => setViewedWeeks(prev =>

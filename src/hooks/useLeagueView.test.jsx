@@ -31,6 +31,14 @@ it('returns to the current week on rollover while retaining the selected team', 
     await click('Select'); week = 5; await act(async () => root.render(app()));
     expect(host.querySelector('output').textContent).toBe('a:2:5');
 });
+it('remembers the chosen team across a reload until sign out', async () => {
+    await click('Select');
+    await act(async () => root.unmount()); root = createRoot(host); await act(async () => root.render(app()));
+    expect(host.querySelector('output').textContent).toBe('a:2:4');
+    await click('Forget');
+    await act(async () => root.unmount()); root = createRoot(host); await act(async () => root.render(app()));
+    expect(host.querySelector('output').textContent).toBe('a:1:4');
+});
 it('respects explicit selection and co-ownership, rejecting invalid weeks', () => {
     expect(resolveViewedRoster(rosters, null, 'coowner').roster_id).toBe(2);
     expect(resolveViewedRoster(rosters, 1, 'coowner').roster_id).toBe(1);
