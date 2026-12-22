@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { simulateInSeasonOdds, isRegularSeasonOver, firstWeekToSimulate, applySimulatedWeek } from './usePlayoffOdds';
+import { isRegularSeasonOver, firstWeekToSimulate } from './usePlayoffOdds';
+import { simulateInSeasonOdds, applySimulatedWeek } from '../../../utils/playoffSimulation';
 import { computeWinProbability } from '../../../lib/winProbability';
 
 const team = (rosterId, ppg, { wins = 0, fpts = 0, gamesPlayed = 0 } = {}) => ({
