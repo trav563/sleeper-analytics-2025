@@ -7,6 +7,17 @@ import './index.css'
 import App from './App.jsx'
 import { ThemeProvider } from './context/ThemeContext'
 
+// A tab left open across a deploy asks for files that no longer exist. Reload
+// into the new version, but only once a minute so a real outage cannot loop.
+window.addEventListener('vite:preloadError', event => {
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('chunkReload')); } catch { return; }
+  if (Date.now() - last < 60_000) return;
+  event.preventDefault();
+  sessionStorage.setItem('chunkReload', String(Date.now()));
+  window.location.reload();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
