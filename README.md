@@ -99,6 +99,7 @@ Server-side only — never exposed to the client. Set them in Vercel, not in a c
 | `AI_GATEWAY_API_KEY` | for AI | Vercel AI Gateway auth (`VERCEL_OIDC_TOKEN` works on Vercel) |
 | `KV_REST_API_URL` | for AI | Redis REST endpoint — durable rate limiting |
 | `KV_REST_API_TOKEN` | for AI | Redis REST token, **write access** |
+| `AI_DAILY_LIMIT` | no | Most paid AI calls per day across the whole site. Unset means no site-wide limit |
 | `CRON_SECRET` | for win probability | Vercel cron sends it as a bearer token to `api/win-probability-tick` |
 
 The Redis pair is whatever your provisioning method injects: Vercel's Upstash

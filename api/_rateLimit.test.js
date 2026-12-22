@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-    checkRateLimit, clientIp, redisCredentials, _resetDenyCache,
+    checkRateLimit, checkSiteLimit, clientIp, redisCredentials, _resetDenyCache,
     RATE_LIMIT_PER_DAY, RATE_LIMIT_PER_HOUR,
 } from './_rateLimit.js';
 
@@ -179,5 +179,22 @@ describe('clientIp', () => {
     it('falls back to the socket, then to a constant', () => {
         expect(clientIp({ headers: {}, socket: { remoteAddress: '5.5.5.5' } })).toBe('5.5.5.5');
         expect(clientIp({ headers: {} })).toBe('unknown');
+    });
+});
+
+describe('checkSiteLimit', () => {
+    const counter = used => vi.fn(async () => ({ ok: true, json: async () => [{ result: used }, { result: 1 }] }));
+    it('is off, and costs nothing, until a limit is set', async () => {
+        const fetchImpl = counter(999);
+        expect((await checkSiteLimit({ fetchImpl, limit: undefined })).allowed).toBe(true);
+        expect(fetchImpl).not.toHaveBeenCalled();
+    });
+    it.each([[200, true], [201, false]])('with a limit of 200, call %i is allowed: %s', async (used, allowed) => {
+        expect((await checkSiteLimit({ fetchImpl: counter(used), limit: '200' })).allowed).toBe(allowed);
+    });
+    it('refuses when the counter is unreachable or the limit is not a number', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        expect((await checkSiteLimit({ fetchImpl: async () => ({ ok: false, status: 500 }), limit: '200' })).allowed).toBe(false);
+        expect((await checkSiteLimit({ fetchImpl: counter(1), limit: 'lots' })).allowed).toBe(false);
     });
 });

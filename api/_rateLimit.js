@@ -133,6 +133,33 @@ export async function checkRateLimit(clientKey, { fetchImpl = fetch, now = Date.
 }
 
 /**
+ * Site-wide daily ceiling on paid AI calls, so many clients together cannot run
+ * up the bill that the per-client limit bounds for one. Off until
+ * AI_DAILY_LIMIT is set; a value that is not a number refuses rather than
+ * silently meaning "no limit".
+ */
+export async function checkSiteLimit({ fetchImpl = fetch, now = Date.now(), limit = process.env.AI_DAILY_LIMIT } = {}) {
+    if (!limit) return { allowed: true };
+    const { url, token } = redisCredentials();
+    try {
+        const key = `rl:site:${Math.floor(now / DAY_MS)}`;
+        const resp = await fetchImpl(`${url}/pipeline`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify([['INCR', key], ['EXPIRE', key, '86400']]),
+        });
+        if (!resp.ok) throw new Error(`Upstash ${resp.status}`);
+        const used = Number((await resp.json())[0]?.result);
+        return used <= Number(limit)
+            ? { allowed: true }
+            : { allowed: false, reason: 'AI analysis has reached its limit for today. Try again tomorrow.' };
+    } catch (err) {
+        console.error('[rate-limit] site limit unavailable — refusing request:', err?.message);
+        return { allowed: false, unavailable: true, reason: 'AI analysis is temporarily unavailable.' };
+    }
+}
+
+/**
  * Trusted client IP.
  *
  * `x-vercel-forwarded-for` is set by Vercel's edge and can't be spoofed by the

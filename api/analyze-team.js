@@ -12,7 +12,7 @@ import { findOpponent } from '../src/utils/findOpponent.js';
 import { optimizeRoster } from '../src/utils/lineupOptimizer.js';
 import { projectedPoints } from '../src/utils/scoring.js';
 import { streamText } from 'ai';
-import { checkRateLimit, clientIp } from './_rateLimit.js';
+import { checkRateLimit, checkSiteLimit, clientIp } from './_rateLimit.js';
 
 const SLEEPER_BASE = 'https://api.sleeper.app/v1';
 
@@ -869,6 +869,12 @@ export default async function handler(req, res) {
             weekProjections: Object.fromEntries(Object.entries(weekProjections).map(([id, stats]) => [id, { ...stats, [pprField]: projectedPoints(stats, scoringSettings) }])), allMatchupHistory, pprField,
             playerNews, weekContext, lockState, marketSnapshot, legalLineup, waiverMoves, tradeCandidates
         }, analysisType, constraint);
+
+        // Last gate before anything is billed.
+        const siteCheck = await checkSiteLimit();
+        if (!siteCheck.allowed) {
+            return res.status(siteCheck.unavailable ? 503 : 429).json({ error: siteCheck.reason, remaining: rateCheck.remaining });
+        }
 
         // Stream via Vercel AI Gateway.
         //
