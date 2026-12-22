@@ -66,7 +66,7 @@ const DynastyWindow = ({ league, rosters, users, players, tradedPicks, currentWe
         const empty = { rows: [], weights: {}, hasProduction: false, hasMarket: false };
         if (!league || !rosters?.length || !players) return empty;
 
-        const finalProduction = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup);
+        const finalProduction = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup, league.settings?.playoff_week_start);
         const completedRosters = rosters.map(r => ({ ...r, settings: { ...r.settings, ppts: finalProduction.find(t => t.rosterId === r.roster_id)?.maxPoints || 0 } }));
         const { ledgerByRoster } = buildPickLedger(league, completedRosters, tradedPicks, marketValues || {}, isSuperflex);
         const raw = rosters.map((roster) => {

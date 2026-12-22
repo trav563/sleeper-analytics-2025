@@ -144,7 +144,7 @@ const DynastyLandscape = ({ rosters, users, players, league, state, currentWeek 
     const data = useMemo(() => {
         if (!rosters || !users || !players || !league) return [];
 
-        const finalProduction = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup);
+        const finalProduction = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup, league.settings?.playoff_week_start);
 
         const teams = rosters.map(roster => {
             const owner = users.find(u => u.user_id === roster.owner_id);

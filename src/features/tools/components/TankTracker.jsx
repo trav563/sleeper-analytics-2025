@@ -21,7 +21,7 @@ const TankTracker = ({ rosters, users, tradedPicks, league, players, currentWeek
     const projectedOrder = useMemo(() => {
         if (!rosters || rosters.length === 0) return [];
 
-        const production = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup);
+        const production = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup, league.settings?.playoff_week_start);
         const pointsFor = id => production.find(t => t.rosterId === id)?.maxPoints || 0;
         const sorted = [...rosters].sort((a, b) => {
             const maxPfA = pointsFor(a.roster_id);

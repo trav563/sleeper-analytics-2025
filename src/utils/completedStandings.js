@@ -35,17 +35,20 @@ export function completedStandings(rosters = [], weeks = {}) {
     }));
 }
 
-/** Completed-week production; maximum points use only players in that weekly roster. */
-export function completedProduction(rosters, weeks, slots, players, assign) {
-    return completedStandings(rosters, weeks).map(t => {
-        let maxPoints = 0;
-        for (const rows of Object.values(weeks || {})) {
+/** Completed regular-season production; maximum points use only players in that weekly roster. */
+export function completedProduction(rosters, weeks, slots, players, assign, playoffWeekStart) {
+    const end = Number(playoffWeekStart) || 19;
+    const regular = Object.fromEntries(Object.entries(weeks || {}).filter(([w]) => Number(w) < end));
+    return completedStandings(rosters, regular).map(t => {
+        let maxPoints = 0, weeksCounted = 0;
+        for (const rows of Object.values(regular)) {
             const matchup = rows?.find(m => m.roster_id === t.rosterId);
             if (!matchup) continue;
+            weeksCounted++;
             const pool = (matchup.players || Object.keys(matchup.players_points || {})).map(id => ({ ...players?.[id], id }))
                 .filter(p => p.position && Number.isFinite(matchup.players_points?.[p.id]));
             maxPoints += assign(slots || [], pool, p => matchup.players_points[p.id]).total;
         }
-        return { ...t, maxPoints, maxPpg: t.gamesPlayed ? maxPoints / t.gamesPlayed : 0 };
+        return { ...t, maxPoints, maxPpg: weeksCounted ? maxPoints / weeksCounted : 0 };
     });
 }

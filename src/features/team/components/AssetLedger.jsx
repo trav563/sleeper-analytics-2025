@@ -14,7 +14,7 @@ const AssetLedger = ({ league, rosters, roster, players, tradedPicks, marketValu
     const data = useMemo(() => {
         if (!roster || !players || !rosters?.length) return null;
 
-        const production = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup);
+        const production = completedProduction(rosters, seasonMatchups, league.roster_positions, players, assignLineup, league.settings?.playoff_week_start);
         const completedRosters = rosters.map(r => ({ ...r, settings: { ...r.settings, ppts: production.find(t => t.rosterId === r.roster_id)?.maxPoints || 0 } }));
         const { ledgerByRoster } = buildPickLedger(league, completedRosters, tradedPicks, marketValues || {}, isSuperflex);
 
