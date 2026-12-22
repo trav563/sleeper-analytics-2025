@@ -2,6 +2,8 @@ import { useLeagueView } from '../hooks/useLeagueView';
 import { useMarketValues } from '../features/tools/hooks/useMarketValues';
 import { useState, useEffect, useMemo } from 'react';
 import { useOutletContext, useParams, useSearchParams, Link } from 'react-router-dom';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
 
 import RosterDetail from '../features/league/components/RosterDetail';
 import LineupOptimizer from '../features/team/components/LineupOptimizer';
@@ -21,6 +23,15 @@ import { summarizeInjuryImpact } from '../utils/injuryImpact';
 
 import { fetchLeagueRosters } from '../utils/sleeper';
 
+/** Phones show one section at a time; wider screens show them all. */
+const PHONE_TABS = [
+    { value: 'roster', label: 'Roster' },
+    { value: 'lineup', label: 'Start/Sit' },
+    { value: 'outlook', label: 'Outlook' },
+    { value: 'injuries', label: 'Injuries' },
+    { value: 'assets', label: 'Assets' },
+];
+
 /**
  * The team page. /my-team follows the league viewing selection, defaulting
  * to an owned roster. /team/:rosterId only browses one; it never changes that selection. One implementation either way — the roster
@@ -28,7 +39,10 @@ import { fetchLeagueRosters } from '../utils/sleeper';
  */
 const MyTeamPage = () => {
     const { rosterId } = useParams();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const showAll = useMediaQuery('(min-width: 768px)');
+    const tab = PHONE_TABS.some(t => t.value === searchParams.get('tab')) ? searchParams.get('tab') : 'roster';
+    const show = name => showAll || tab === name;
     const choosingTeam = !rosterId && searchParams.get('choose-team') === '1';
     const ctx = useOutletContext();
     const {
@@ -99,7 +113,7 @@ const MyTeamPage = () => {
 
     return (
         <div className="space-y-5">
-            <Link className="inline-flex items-center min-h-11 text-sm text-signal" to={`/league/${league.league_id}/my-team?choose-team=1`}>Change team</Link>
+            {!rosterId && <Link className="hidden md:inline-flex items-center min-h-11 text-sm text-signal" to={`/league/${league.league_id}/my-team?choose-team=1`}>Change team</Link>}
             <RosterDetail
                 league={league}
                 rosters={rosters}
@@ -109,18 +123,22 @@ const MyTeamPage = () => {
                 roster={roster}
                 currentWeekMatchups={currentWeekMatchups}
                 seasonMatchups={seasonMatchups}
+                showBack={!!rosterId}
+                showRoster={show('roster')}
+                showOutlook={show('outlook')}
+                belowHero={!showAll && <SegmentedTabs label="Team sections" tabs={PHONE_TABS} value={tab} onChange={next => setSearchParams({ tab: next }, { replace: true })} />}
             />
 
-            <LineupOptimizer
+            {show('lineup') && <LineupOptimizer
                 league={league}
                 roster={roster}
                 players={players}
                 week={currentWeek}
                 projFor={projFor}
                 isHistoricalSeason={Number(league?.season) < Number(state?.season)}
-            />
+            />}
 
-            <SeasonOutlook
+            {show('outlook') && <SeasonOutlook
                 league={league}
                 roster={roster}
                 users={users}
@@ -131,16 +149,16 @@ const MyTeamPage = () => {
                 ranked={ranked}
                 fullSchedule={fullSchedule}
                 currentWeek={currentWeek}
-            />
+            />}
 
-            <InjuryImpact
+            {show('injuries') && <InjuryImpact
                 summary={injuryImpact?.byRoster?.[roster?.roster_id]}
                 teamCount={rosters?.length}
                 medianWeeksMissed={injuryImpact?.medianWeeksMissed}
                 valuesKnown={injuryImpact?.valuesKnown}
-            />
+            />}
 
-            <SeasonInjuryLog
+            {show('injuries') && <SeasonInjuryLog
                 league={league}
                 roster={roster}
                 players={players}
@@ -150,9 +168,9 @@ const MyTeamPage = () => {
                 leftEarlyByWeek={leftEarlyByWeek}
                 updated={injuriesUpdated}
                 unavailable={injuriesUnavailable}
-            />
+            />}
 
-            <div className="grid lg:grid-cols-2 gap-5">
+            {show('assets') && <div className="grid lg:grid-cols-2 gap-5">
                 <RosterConstruction
                     roster={roster}
                     players={players}
@@ -170,7 +188,7 @@ const MyTeamPage = () => {
                     marketValues={marketValues}
                     isSuperflex={isSuperflex}
                 />
-            </div>
+            </div>}
         </div>
     );
 };

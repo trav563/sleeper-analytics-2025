@@ -5,6 +5,7 @@ import { useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { displayTeamName, avatarUrl, getByeMap } from '../../../utils/nflData';
+import { slotLabel } from '../../../utils/slotLabel';
 import { Pip } from '../../../components/ui/Pip';
 import { PlayerHeadshot } from '../../../components/ui/PlayerHeadshot';
 import { useGameLiveDetails } from '../../dashboard/hooks/useGameLiveDetails';
@@ -44,7 +45,7 @@ const labelForScore = (score) => {
     return '—';
 };
 
-const RosterDetail = ({ league, rosters, users, players, state, roster, currentWeekMatchups, seasonMatchups }) => {
+const RosterDetail = ({ league, rosters, users, players, state, roster, currentWeekMatchups, seasonMatchups, showBack = true, showRoster = true, showOutlook = true, belowHero = null }) => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const highlightedPlayer = searchParams.get('player');
@@ -222,12 +223,12 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
     }
 
     return (
-        <section ref={rosterRoot} className="space-y-5 pb-12">
-            <Back onClick={() => navigate(-1)} />
+        <section ref={rosterRoot} className="space-y-4 md:space-y-5 md:pb-12">
+            <div className={showBack ? '' : 'hidden md:block'}><Back onClick={() => navigate(-1)} /></div>
 
             {/* Team hero */}
             <header
-                className="rounded-xl border border-line p-5 md:p-6 shadow-card flex flex-col md:flex-row md:items-end md:justify-between gap-5"
+                className={`rounded-xl border border-line p-4 md:p-6 shadow-card flex flex-col md:flex-row md:items-end md:justify-between gap-5 ${showBack ? '' : 'max-md:!mt-0'}`}
                 style={{
                     background: `radial-gradient(circle at 0% 0%, oklch(62% 0.18 ${hue} / 0.25), transparent 55%), var(--bg-1)`,
                 }}
@@ -240,7 +241,7 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                     )}
                     <div className="min-w-0">
                         <div className="font-mono text-2xs uppercase tracking-wider text-text-mute">
-                            @{owner?.username || '—'}
+                            {owner && `@${owner.username || owner.display_name}`}
                             {coOwners.length > 0 && (
                                 <span className="text-text-dim"> · w/ {coOwners.map((u) => u?.display_name || u?.username).filter(Boolean).join(', ')}</span>
                             )}
@@ -266,10 +267,12 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                 </div>
             </header>
 
+            {belowHero}
+
             {/* Two-col body */}
-            <div className="grid lg:grid-cols-[1.3fr_1fr] gap-4">
+            {(showRoster || showOutlook) && <div className="grid lg:grid-cols-[1.3fr_1fr] gap-4">
                 {/* Roster table */}
-                <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
+                {showRoster && <section className="bg-bg-1 rounded-xl border border-line shadow-card overflow-hidden">
                     <header className="flex items-center justify-between px-4 py-3 border-b border-line">
                         <h3 className="font-display text-md font-semibold text-text">
                             Roster · Week <span className="tnum">{week}</span>
@@ -333,10 +336,10 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                             byeMap={byeMap}
                         />
                     )}
-                </section>
+                </section>}
 
                 {/* Right rail */}
-                <aside className="space-y-4 min-w-0">
+                {showOutlook && <aside className="space-y-4 min-w-0">
                     <SectionShell title="Positional Strength">
                         {strengthIsProjected && (
                             <p className="font-mono text-2xs uppercase tracking-wider text-signal mb-2">
@@ -415,8 +418,8 @@ const RosterDetail = ({ league, rosters, users, players, state, roster, currentW
                             </ul>
                         )}
                     </SectionShell>
-                </aside>
-            </div>
+                </aside>}
+            </div>}
         </section>
     );
 };
@@ -428,7 +431,7 @@ const Back = ({ onClick }) => (
         onClick={onClick}
         className="inline-flex items-center gap-1.5 text-text-dim hover:text-signal text-xs font-mono uppercase tracking-wider transition-colors duration-fast"
     >
-        <ArrowLeft className="w-3.5 h-3.5" /> Dashboard
+        <ArrowLeft className="w-3.5 h-3.5" /> Back
     </button>
 );
 
@@ -490,10 +493,10 @@ const RosterTable = ({ title, rows, playerSeason, myMatchup, gameStatuses, navig
                 return (
                     <div
                         key={`empty-${row.slot}-${i}`}
-                        className="grid grid-cols-[40px_28px_minmax(0,1fr)_auto] md:grid-cols-[46px_28px_1fr_60px_60px_60px_44px] gap-2 items-center px-4 py-2.5 border-b border-line/60 last:border-0"
+                        className="grid grid-cols-[44px_28px_minmax(0,1fr)_auto] md:grid-cols-[46px_28px_1fr_60px_60px_60px_44px] gap-2 items-center px-4 py-2.5 border-b border-line/60 last:border-0"
                     >
-                        <span className="font-mono text-2xs font-bold uppercase tracking-wider text-text-mute bg-bg-2 px-2 py-0.5 rounded-sm text-center">
-                            {row.slot}
+                        <span className="font-mono text-2xs font-bold uppercase tracking-wider text-text-mute bg-bg-2 px-1 md:px-2 py-0.5 rounded-sm text-center">
+                            {slotLabel(row.slot)}
                         </span>
                         <span className="text-sm text-text-mute italic md:col-span-6">Empty slot</span>
                     </div>
@@ -508,14 +511,14 @@ const RosterTable = ({ title, rows, playerSeason, myMatchup, gameStatuses, navig
                     aria-current={highlightedPlayer === row.pid ? "true" : undefined}
                     type="button"
                     onClick={() => navigate(`/league/${leagueId}/player/${row.pid}`)}
-                    className={`w-full grid grid-cols-[40px_28px_minmax(0,1fr)_auto] md:grid-cols-[46px_28px_1fr_60px_60px_60px_44px] gap-2 md:gap-3 items-center px-4 py-2.5 text-left border-b border-line/60 last:border-0 hover:bg-bg-2/60 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal ${
+                    className={`w-full grid grid-cols-[44px_28px_minmax(0,1fr)_auto] md:grid-cols-[46px_28px_1fr_60px_60px_60px_44px] gap-2 md:gap-3 items-center px-4 py-2.5 text-left border-b border-line/60 last:border-0 hover:bg-bg-2/60 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-signal ${
                         highlightedPlayer === row.pid ? 'bg-signal/10 ring-1 ring-inset ring-signal' : isLive ? 'bg-gradient-to-r from-signal-2/[0.08] to-transparent' : ''
                     }`}
                 >
-                    <span className={`font-mono text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm text-center ${
+                    <span className={`font-mono text-2xs font-bold uppercase tracking-wider px-1 md:px-2 py-0.5 rounded-sm text-center ${
                         isLive ? 'text-signal bg-signal/15' : 'text-text-dim bg-bg-2'
                     }`}>
-                        {row.slot}
+                        {slotLabel(row.slot)}
                     </span>
                     <span>
                         <PlayerHeadshot playerId={row.pid} name={player.last_name} size={28} />
@@ -525,15 +528,14 @@ const RosterTable = ({ title, rows, playerSeason, myMatchup, gameStatuses, navig
                             {player.first_name?.[0]}. {player.last_name}
                         </div>
                         <div className={`font-mono text-2xs uppercase tracking-wider mt-0.5 ${isLive ? 'text-signal-2' : 'text-text-mute'}`}>
-                            {isLive && '● '}{player.team || 'FA'} · {player.position}{player.age ? ` · ${player.age}yo` : ''}
+                            {isLive && '● '}{player.team || 'FA'} · {player.position}{player.age ? <span className="hidden md:inline"> · {player.age}yo</span> : null}
                             {player.injury_status && <span className="text-bad ml-1.5">{player.injury_status}</span>}
                         </div>
                     </div>
-                    {showLive && (
-                        <div className={`tnum text-sm font-bold text-right ${(livePts || 0) > 0 ? 'text-text' : 'text-text-mute'} md:hidden`}>
-                            {livePts != null ? livePts.toFixed(1) : '—'}
-                        </div>
-                    )}
+                    <div className="md:hidden tnum text-right">
+                        {showLive && <div className={`text-base font-bold leading-tight ${(livePts || 0) > 0 ? 'text-text' : 'text-text-mute'}`}>{livePts.toFixed(1)}</div>}
+                        <div className="text-xs text-text-dim">{proj != null ? `${proj.toFixed(1)} proj` : 'No proj'}</div>
+                    </div>
                     <div className={`hidden md:block tnum text-sm font-bold text-right ${(livePts || 0) > 0 ? 'text-text' : 'text-text-mute'}`}>
                         {showLive ? (livePts != null ? livePts.toFixed(1) : '—') : '—'}
                     </div>
