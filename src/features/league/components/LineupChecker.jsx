@@ -160,7 +160,7 @@ const LineupChecker = ({ leagueId }) => {
             {error && (
                 <div className="m-4 p-3 rounded-md bg-bad/10 border border-bad/30 text-bad text-sm flex items-start gap-2">
                     <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
-                    <span>{error}</span>
+                    <span>{error.message || String(error)}</span>
                 </div>
             )}
 

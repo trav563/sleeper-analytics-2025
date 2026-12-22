@@ -119,7 +119,7 @@ const TankTracker = ({ rosters, users, tradedPicks, drafts, league, players, cur
                     <Button
                         onClick={downloadImage}
                         disabled={generating}
-                        className="gap-2 bg-signal text-ink font-semibold hover:bg-signal/90 min-h-[40px]"
+                        className="gap-2 bg-signal text-ink font-semibold hover:bg-signal/90 min-h-11"
                     >
                         {generating ? 'Capturing…' : <><Camera className="w-4 h-4" /> Share Order</>}
                     </Button>

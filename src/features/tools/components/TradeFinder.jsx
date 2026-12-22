@@ -27,7 +27,7 @@ function fairness(o) {
 }
 
 /** Every number on an offer card, explained from the same constants the screen uses. */
-function ValueGuide({ settings, slots }) {
+function ValueGuide({ settings, slots, notes }) {
     const premium = pct(CONSOLIDATION_PREMIUM);
     const primes = Object.entries(PRIME_AGE_END).map(([pos, age]) => `${pos} ${age}`).join(', ');
     const items = [
@@ -43,6 +43,8 @@ function ValueGuide({ settings, slots }) {
     ];
     return <details className="rounded-lg border border-line bg-bg-2 text-sm">
         <summary className="cursor-pointer px-3 py-3 font-semibold">How these numbers work</summary>
+        {/* Phones get the page's fine print in here so offers come first. */}
+        <div className="sm:hidden px-3 pb-3 space-y-2 text-text-dim">{notes.map(note => <p key={note}>{note}</p>)}</div>
         <dl className="px-3 pb-3 space-y-3">{items.map(([term, text]) => <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-text-dim mt-0.5">{text}</dd></div>)}</dl>
     </details>;
 }
@@ -67,8 +69,11 @@ export default function TradeFinder({ league, rosters, users, players, state, tr
         ? `Draft pick · ${p.original_owner_id === holder ? 'own' : `via ${teamName(p.original_owner_id)}`}`
         : `${p.position}${p.ownershipStatus !== 'Active' ? ` · ${p.ownershipStatus}` : ''}${p.age ? ` · ${p.age}yo` : ''}`;
     const slots = (league.roster_positions || []).filter(s => !['BN', 'IR', 'K', 'DEF'].includes(s)).map(s => SLOT_NAMES[s] || s).join(', ');
-    return <section className="bg-bg-1 border border-line rounded-xl p-4 sm:p-5 space-y-5">
-        <header><h2 className="text-xl font-bold">Trade Finder</h2><p className="text-sm text-text-dim mt-1">{settings.isDynasty ? 'Offers built around each team’s plan: contenders add win-now production, rebuilders add youth and picks. ' : ''}Every offer is fair by market value. IR/taxi ownership is separate from weekly availability.</p></header>
+    const planNote = `${settings.isDynasty ? 'Offers built around each team’s plan: contenders add win-now production, rebuilders add youth and picks. ' : ''}Every offer is fair by market value. IR/taxi ownership is separate from weekly availability.`;
+    const autoNote = 'Auto uses record, points scored, and this season’s starting-lineup strength. Contenders weigh this season’s lineup; rebuilders weigh age-adjusted future value and picks.';
+    const sourceNote = `${snapshot?.source || 'Loading market values'}${snapshot?.fetchedAt ? ` · retrieved ${new Date(snapshot.fetchedAt).toLocaleString()}` : ''}. Market values set fairness${settings.isDynasty ? ' and already price in dynasty age' : ''}.${settings.isDynasty ? winNow.snapshot?.trustworthy ? ` This-season values: ${winNow.snapshot.source} redraft.` : ' This-season values are unavailable, so lineup strength uses dynasty values.' : ''} ${snapshot?.approximation || ''}`;
+    return <section className="bg-bg-1 border border-line rounded-xl p-4 sm:p-5 space-y-4 sm:space-y-5">
+        <header><h2 className="text-xl font-bold">Trade Finder</h2><p className="hidden sm:block text-sm text-text-dim mt-1">{planNote}</p></header>
         <div className="grid sm:grid-cols-2 gap-3">
             <label className="block text-sm">Your team<select aria-label="Trade Finder team" value={rosterId || ''} onChange={e => setChosen(Number(e.target.value))} className="block w-full min-h-11 mt-2 rounded-md bg-bg-2 border border-line px-3">{rosters.map(r => <option key={r.roster_id} value={r.roster_id}>{teamName(r.roster_id)}</option>)}</select></label>
             {settings.isDynasty && <label className="block text-sm">Your approach<select aria-label="Trade Finder approach" value={override} onChange={e => setOverrides(prev => ({ ...prev, [rosterId]: e.target.value }))} className="block w-full min-h-11 mt-2 rounded-md bg-bg-2 border border-line px-3">
@@ -76,10 +81,10 @@ export default function TradeFinder({ league, rosters, users, players, state, tr
                 <option value="contender">Contend now</option><option value="balanced">Balanced</option><option value="rebuilder">Rebuild</option>
             </select></label>}
         </div>
-        {settings.isDynasty && <p className="text-xs text-text-dim -mt-2">Auto uses record, points scored, and this season’s starting-lineup strength. Contenders weigh this season’s lineup; rebuilders weigh age-adjusted future value and picks.</p>}
+        {settings.isDynasty && <p className="hidden sm:block text-xs text-text-dim -mt-2">{autoNote}</p>}
         <div className="space-y-2"><SegmentedTabs tabs={Object.entries(MODES).map(([value, m]) => ({ value, label: m.label }))} value={shape} onChange={setMode} label="Trade shape" /><p className="text-xs text-text-dim">{MODES[shape].hint}</p></div>
-        <p className="text-xs text-text-dim">{snapshot?.source || 'Loading market values'}{snapshot?.fetchedAt ? ` · retrieved ${new Date(snapshot.fetchedAt).toLocaleString()}` : ''}. Market values set fairness{settings.isDynasty ? ' and already price in dynasty age' : ''}.{settings.isDynasty ? winNow.snapshot?.trustworthy ? ` This-season values: ${winNow.snapshot.source} redraft.` : ' This-season values are unavailable, so lineup strength uses dynasty values.' : ''} {snapshot?.approximation}</p>
-        {snapshot?.trustworthy && <ValueGuide settings={settings} slots={slots} />}
+        <p className="hidden sm:block text-xs text-text-dim">{sourceNote}</p>
+        {snapshot?.trustworthy && <ValueGuide settings={settings} slots={slots} notes={[planNote, ...(settings.isDynasty ? [autoNote] : []), sourceNote]} />}
         {!tradeWindowOpen(league, state) ? <p className="text-warn text-sm">Trading is closed for this season or past the league deadline. No actionable offers are shown.</p>
             : loading ? <p role="status">Screening roster fits…</p>
             : !snapshot?.trustworthy ? <div role="status"><p>Market values are unavailable. Precise trade recommendations are paused.</p><button className="min-h-11 text-signal" onClick={() => refetch()}>Retry market values</button></div>

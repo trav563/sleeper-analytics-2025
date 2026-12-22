@@ -1,5 +1,5 @@
 import { useToolState } from '../../../hooks/useToolState';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList } from 'lucide-react';
 import { fetchDraftPicks } from '../../../utils/sleeper';
@@ -36,6 +36,7 @@ const DraftBoard = ({ league, rosters, users, drafts, tradedPicks }) => {
         [drafts]
     );
     const [selectedId, setSelectedId] = useToolState(`DraftBoard-selectedId:${league?.league_id}`, null);
+    const [detail, setDetail] = useState(null);
     const draft = sortedDrafts.find(d => d.draft_id === selectedId) || sortedDrafts[0];
 
     const isLive = draft?.status === 'drafting';
@@ -155,7 +156,7 @@ const DraftBoard = ({ league, rosters, users, drafts, tradedPicks }) => {
                 )}
             </header>
 
-            <p className="px-4 pt-3 text-xs text-text-dim">Scroll horizontally to explore every pick.</p>
+            <p role="status" className="px-4 pt-3 text-sm text-text-dim">{detail?.board === draft.draft_id ? detail.text : 'Swipe sideways for every pick. Tap one for who made it.'}</p>
             <div className="overflow-x-auto p-4" tabIndex={0} aria-label="Draft board, scroll horizontally">
                 {draft.status === 'pre_draft' && projectedBoard && (
                     <div className="space-y-3 min-w-[640px]">
@@ -165,13 +166,14 @@ const DraftBoard = ({ league, rosters, users, drafts, tradedPicks }) => {
                         {projectedBoard.map((row, roundIdx) => (
                             <div key={roundIdx} className="flex items-center gap-1.5">
                                 <span className="font-mono text-2xs font-bold text-text-mute w-8 shrink-0 tnum">R{roundIdx + 1}</span>
-                                {row.map(cell => (
-                                    <div
+                                {row.map(cell => {
+                                    const text = `${roundIdx + 1}.${String(cell.slot).padStart(2, '0')} — ${displayTeamName(cell.owner)}${cell.traded ? ` (from ${displayTeamName(cell.original)})` : ''}`;
+                                    return <button
+                                        type="button"
                                         key={cell.slot}
+                                        onClick={() => setDetail({ board: draft.draft_id, text })}
                                         className={`flex-1 min-w-[100px] lg:min-w-[80px] rounded-md border p-1.5 text-center ${cell.traded ? 'border-signal/60 bg-signal/5' : 'border-line bg-bg-2'}`}
-                                        title={cell.traded
-                                            ? `${roundIdx + 1}.${String(cell.slot).padStart(2, '0')} — ${displayTeamName(cell.owner)} (from ${displayTeamName(cell.original)})`
-                                            : `${roundIdx + 1}.${String(cell.slot).padStart(2, '0')} — ${displayTeamName(cell.owner)}`}
+                                        title={text}
                                     >
                                         <div className="flex justify-center mb-1">
                                             {cell.owner?.avatar ? (
@@ -181,8 +183,8 @@ const DraftBoard = ({ league, rosters, users, drafts, tradedPicks }) => {
                                             )}
                                         </div>
                                         <div className="font-mono text-2xs text-text-mute tnum">{roundIdx + 1}.{String(cell.slot).padStart(2, '0')}</div>
-                                    </div>
-                                ))}
+                                    </button>;
+                                })}
                             </div>
                         ))}
                     </div>
@@ -198,11 +200,14 @@ const DraftBoard = ({ league, rosters, users, drafts, tradedPicks }) => {
                                     const md = pick?.metadata;
                                     const tone = POS_TONE[md?.position] || 'text-text-dim border-line bg-bg-2';
                                     const picker = pick ? (userById[pick.picked_by] || userByRosterId[pick.roster_id]) : null;
+                                    const text = pick ? `${round}.${String(slot).padStart(2, '0')} ${md?.first_name} ${md?.last_name} — ${displayTeamName(picker)}` : `${round}.${String(slot).padStart(2, '0')} on the clock`;
                                     return (
-                                        <div
+                                        <button
+                                            type="button"
                                             key={slot}
-                                            className={`flex-1 min-w-[100px] lg:min-w-[80px] rounded-md border p-1.5 ${pick ? tone : 'border-dashed border-line bg-bg-2/40'}`}
-                                            title={pick ? `${round}.${String(slot).padStart(2, '0')} ${md?.first_name} ${md?.last_name} — ${displayTeamName(picker)}` : `${round}.${String(slot).padStart(2, '0')} on the clock`}
+                                            onClick={() => setDetail({ board: draft.draft_id, text })}
+                                            className={`text-left flex-1 min-w-[100px] lg:min-w-[80px] rounded-md border p-1.5 ${pick ? tone : 'border-dashed border-line bg-bg-2/40'}`}
+                                            title={text}
                                         >
                                             <div className="font-mono text-2xs text-text-mute tnum">{round}.{String(slot).padStart(2, '0')}</div>
                                             {pick ? (
@@ -217,7 +222,7 @@ const DraftBoard = ({ league, rosters, users, drafts, tradedPicks }) => {
                                             ) : (
                                                 <div className="text-xs text-text-mute italic">—</div>
                                             )}
-                                        </div>
+                                        </button>
                                     );
                                 })}
                             </div>
