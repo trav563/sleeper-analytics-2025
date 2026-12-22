@@ -9,7 +9,8 @@ vi.mock('@tanstack/react-query', () => ({
     useQuery: options => {
         mock.options.push(options);
         const name = options.queryKey[0];
-        return { data: name === 'nflState' ? mock.state : name === 'league' ? mock.league : [], dataUpdatedAt: 1234 };
+        return { data: name === mock.missing ? undefined : name === 'nflState' ? mock.state : name === 'league' ? mock.league : [],
+            error: name === mock.failing ? new Error('offline') : null, dataUpdatedAt: 1234 };
     },
 }));
 vi.mock('../../dashboard/hooks/useGameLiveDetails', () => ({ useGameLiveDetails: () => ({ details: mock.details }) }));
@@ -20,7 +21,7 @@ beforeEach(() => {
     mock.state = { season: '2026', season_type: 'regular', week: 1, display_week: 1 };
     mock.league = { season: '2026', settings: { playoff_week_start: 15 } };
     mock.details = { KC: { statusName: 'STATUS_IN_PROGRESS' } };
-    mock.options = [];
+    mock.options = []; mock.failing = mock.missing = null;
     mock.invalidateQueries.mockClear();
     container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
@@ -48,5 +49,19 @@ describe('live fantasy score refresh', () => {
     it('does not poll historical scores when current NFL games are live', async () => {
         mock.league.season = '2025';
         await render(); expect(scores().refetchInterval).toBe(false);
+    });
+});
+
+describe('failed background refreshes', () => {
+    function ErrorProbe() { return useLeagueData('test-league').error ? 'failed' : 'ok'; }
+    it('keeps showing data it already has', async () => {
+        mock.failing = 'leagueRosters';
+        await act(async () => root.render(<ErrorProbe />));
+        expect(container.textContent).toBe('ok');
+    });
+    it('reports an error when the data never arrived', async () => {
+        mock.failing = 'leagueRosters'; mock.missing = 'leagueRosters';
+        await act(async () => root.render(<ErrorProbe />));
+        expect(container.textContent).toBe('failed');
     });
 });

@@ -115,7 +115,10 @@ export function useLeagueData(leagueId) {
     const loadingCore = loadingState || loadingLeague || loadingUsers || loadingRosters || loadingPicks || loadingMatchups;
     const loading = loadingCore || loadingPlayers;
 
-    const error = errorState || errorPlayers || errorLeague || errorUsers || errorRosters || errorPicks || (!matchups && errorMatchups);
+    // A failed background refresh keeps the last good data on screen; only
+    // data we never received is worth replacing the page with an error.
+    const error = (!state && errorState) || (!players && errorPlayers) || (!league && errorLeague) || (!users && errorUsers)
+        || (!rosters && errorRosters) || (!tradedPicks && errorPicks) || (!matchups && errorMatchups);
 
     // Invalidate this league's queries (and shared NFL state) to force a
     // refetch. The players blob is excluded — it changes daily at most.
